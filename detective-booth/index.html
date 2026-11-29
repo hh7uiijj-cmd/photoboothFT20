@@ -93,12 +93,17 @@
   <form method="dialog"><button class="primary">ปิด</button></form>
 </dialog>
 
+<dialog id="pairDlg">
+  <h2>กำลังเชื่อมต่อเครื่องบูธ...</h2>
+  <p>ถ้าค้างอยู่ อาจมีเครื่องอื่นเปิดบูธนี้อยู่ ปิดหน้านั้นแล้วรอสักครู่ ระบบจะลองใหม่เอง</p>
+</dialog>
+
 <dialog id="loginDlg">
   <form id="loginForm">
-    <h2>เข้าสู่ระบบเครื่องบูธ</h2>
+    <h2>เข้าสู่ระบบหลังบ้าน</h2>
     <input name="email" type="email" placeholder="อีเมลบัญชีบูธ" required>
     <input name="password" type="password" placeholder="รหัสผ่าน" required>
-    <button class="primary">เปิดบูธ</button><p id="loginErr"></p>
+    <button class="primary">เข้าสู่ระบบ</button><p id="loginErr"></p>
   </form>
 </dialog>
 

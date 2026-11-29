@@ -362,7 +362,7 @@ async function kiosk() {
       if (action === 'confirm') confirmShot();
       else if (action === 'retake') shoot();
     });
-    setInterval(() => publishState({}), 30000);
+    setInterval(() => { publishState({}); api.touch(token).catch(console.error); }, 30000);
     api.prune().catch(console.error);
     refreshOutbox(); flushOutbox();
     setInterval(flushOutbox, 20000);
@@ -370,14 +370,15 @@ async function kiosk() {
     startCamera().catch(() => {});
     navigator.wakeLock?.request('screen').catch(() => {});
   }
-  if (api.isBoothSignedIn()) await startBooth();
-  else {
-    const d = $('#loginDlg'); d.showModal(); d.addEventListener('cancel', e => e.preventDefault());
-    $('#loginForm').onsubmit = async e => {
-      e.preventDefault(); const f = new FormData(e.target);
-      try { await api.signInBooth(f.get('email'), f.get('password')); await startBooth(); d.close(); }
-      catch (err) { console.error(err); $('#loginErr').textContent = 'เข้าสู่ระบบหรือเริ่มบูธไม่สำเร็จ ตรวจบัญชีและ Security Rules'; started = false; }
-    };
+  // เครื่องบูธไม่ต้องล็อกอิน: เข้าแบบไม่ระบุตัวตนแล้วจับคู่เอง (หน้าหลังบ้าน ?admin ยังต้องล็อกอิน)
+  const pair = $('#pairDlg');
+  for (;;) {
+    try { await api.kioskSignIn(); await startBooth(); pair.close(); break; }
+    catch (err) {
+      console.error(err); started = false;
+      if (!pair.open) pair.showModal();
+      await sleep(10000);
+    }
   }
 }
 
