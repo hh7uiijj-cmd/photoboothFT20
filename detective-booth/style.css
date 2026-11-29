@@ -334,3 +334,9 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 #camDlg[data-phase=color] [data-s="1"] b{background:var(--accent);color:#fff}
 #camDlg[data-phase=color] :is(#backBtn,#cancelBtn){display:inline-block}
 #pColorBox{margin-top:1rem}#pColorBox h2{margin-bottom:.5rem}
+
+/* QR สองอัน (PNG / GIF) */
+.qr2{display:grid;grid-template-columns:1fr 1fr;gap:1rem;width:100%;max-width:440px}
+.qr2 figure{margin:0;display:grid;gap:.35rem;justify-items:center}
+.qr2 .qr{width:100%!important;max-width:200px;margin:0!important}
+.qr2 figcaption{font-size:.95rem;color:var(--text)}

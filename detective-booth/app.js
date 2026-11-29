@@ -10,7 +10,7 @@ const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const params = new URLSearchParams(location.search);
 const base = location.href.split(/[?#]/)[0];
-const viewUrl = id => `${base}?view=${encodeURIComponent(id)}`;
+const viewUrl = (id, f) => `${base}?view=${encodeURIComponent(id)}${f ? `&f=${f}` : ''}`;
 const fanUrl = /^https:\/\//.test(CONFIG.fanpageUrl) ? CONFIG.fanpageUrl : '';
 let api;
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
@@ -337,7 +337,7 @@ async function kiosk() {
     let queued = true;
     try { await outbox.enqueue(result); } catch (e) { console.error(e); queued = false; await api.publish(result.id, result.png, result.gif, result.thumb).catch(console.error); }
     api.deleteDraft(draftPath); draftPath = '';
-    drawQR($('#doneQr'), viewUrl(result.id));
+    drawQR($('#doneQrPng'), viewUrl(result.id, 'png')); drawQR($('#doneQrGif'), viewUrl(result.id, 'gif'));
     URL.revokeObjectURL($('#doneImg').src); $('#doneImg').src = URL.createObjectURL(result.png);
     $('#doneNote').textContent = queued ? 'กำลังปักรูปขึ้นบอร์ดเบื้องหลัง สแกนเก็บรูปได้เลย ถ้าเน็ตช้า รูปจะขึ้นเองภายหลัง' : '';
     ui('done');
@@ -520,7 +520,7 @@ async function phone(token) {
 }
 
 /** แสดงผลลัพธ์ ถ้ายังไม่พร้อม (เช่นบูธรอเน็ต) จะลองใหม่ทุก 10 วินาที นานสุด 15 นาที */
-async function renderResult(box, id) {
+async function renderResult(box, id, only) {
   box.hidden = false;
   for (let i = 0; i < 90; i++) {
     const item = await api.getPhoto(id).catch(() => null);
@@ -528,7 +528,17 @@ async function renderResult(box, id) {
       box.replaceChildren($('#resultTpl').content.cloneNode(true));
       box.querySelector('.big').src = item.pngUrl;
       box.querySelector('.anim').src = item.gifUrl;
-      wireDownloads(box, item); setupFanLinks(); return;
+      wireDownloads(box, item); setupFanLinks();
+      if (only === 'png' || only === 'gif') {   // สแกนจาก QR เฉพาะไฟล์: แสดงไฟล์นั้นอย่างเดียวแล้วโหลดให้ทันที
+        box.querySelector('.big').src = only === 'gif' ? item.gifUrl : item.pngUrl;
+        box.querySelector('.gifbox').remove();
+        box.querySelector(`[data-dl=${only === 'gif' ? 'png' : 'gif'}]`).remove();
+        const b = box.querySelector(`[data-dl=${only}]`); b.classList.add('primary'); b.textContent = only === 'gif' ? 'บันทึกภาพเคลื่อนไหว GIF' : 'บันทึกรูป PNG';
+        const tip = document.createElement('p'); tip.className = 'hint'; tip.textContent = 'ถ้าไฟล์ไม่โหลดเอง กดปุ่มด้านบน หรือกดค้างที่รูปแล้วเลือกบันทึกรูปภาพ';
+        b.parentElement.after(tip);
+        setTimeout(() => b.click(), 600);
+      }
+      return;
     }
     box.innerHTML = '<p class="wait">กำลังรอรูปขึ้นระบบ... ถ้าบูธเน็ตหลุด รูปจะมาเองเมื่อเน็ตกลับ เปิดหน้านี้ค้างไว้ได้</p>';
     await sleep(10000);
@@ -544,8 +554,8 @@ async function renderResult(box, id) {
   if (params.has('admin')) return (await import('./admin.js')).admin(api);
   if (params.has('remote')) return phone(params.get('remote'));
   if (params.has('view')) {
-    $('#phone').hidden = false; $('#pShoot').hidden = true; $('#pChoose').hidden = true; $('#pStatus').textContent = 'แฟ้มคดีของคุณ';
-    return renderResult($('#pResult'), params.get('view'));
+    $('#phone').hidden = false; $('#pShoot').hidden = true; $('#pChoose').hidden = true; $('#pStatus').textContent = { png: 'รูปของคุณ (PNG)', gif: 'ภาพเคลื่อนไหวของคุณ (GIF)' }[params.get('f')] || 'แฟ้มคดีของคุณ';
+    return renderResult($('#pResult'), params.get('view'), params.get('f'));
   }
   return kiosk();
 })();
