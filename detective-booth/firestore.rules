@@ -1,11 +1,24 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // เปลี่ยน booth@example.com เป็นอีเมลบัญชีบูธ (ตัวพิมพ์เล็ก) ใช้บัญชีเดียวกันเข้าหน้าหลังบ้าน
+    // แอดมิน = บัญชีอีเมล/รหัสผ่านของบูธ (เปลี่ยน booth@example.com เป็นอีเมลจริง ตัวพิมพ์เล็ก)
     function isBooth() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
         && request.auth.token.email == 'booth@example.com';
+    }
+    // เครื่องบูธ = ผู้ใช้ไม่ระบุตัวตนที่เป็นเจ้าของ boothSecret (จับคู่เองตอนเปิดหน้าบูธ ไม่ต้องล็อกอิน)
+    function isKiosk() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/boothSecret/main)
+        && get(/databases/$(database)/documents/boothSecret/main).data.owner == request.auth.uid;
+    }
+    function isStaff() { return isBooth() || isKiosk(); }
+    function okSecret() {
+      return request.resource.data.keys().hasOnly(['token', 'owner', 'at'])
+        && request.resource.data.token is string && request.resource.data.token.size() < 80
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.at == request.time;
     }
     // ชิ้นไฟล์ไม่เกิน 1,000,000 ไบต์
     function okChunk() {
@@ -17,11 +30,11 @@ service cloud.firestore {
     // รูปบนบอร์ด (ข้อมูลหลัก + รูปย่อ) และไฟล์ PNG/GIF ที่หั่นเป็นชิ้น
     match /photos/{id} {
       allow read: if true;
-      allow write: if isBooth();
+      allow write: if isStaff();
       match /chunks/{c} {
         allow read: if true;
-        allow create, update: if isBooth() && okChunk();
-        allow delete: if isBooth();
+        allow create, update: if isStaff() && okChunk();
+        allow delete: if isStaff();
       }
     }
     // ไฟล์ที่อัปจากหลังบ้าน: กรอบ พื้นหลัง สติกเกอร์
@@ -49,19 +62,24 @@ service cloud.firestore {
     }
     match /booth/state {
       allow read: if true;
-      allow write: if isBooth();
+      allow write: if isStaff();
     }
+    // รหัสรอบ + เจ้าของเครื่องบูธ: เครื่องใหม่แย่งได้เมื่อเครื่องเดิมเงียบเกิน 2 นาที (หรือเป็นแอดมิน)
     match /boothSecret/main {
-      allow read, write: if isBooth();
+      allow read: if isStaff();
+      allow create: if request.auth != null && okSecret();
+      allow update: if request.auth != null && okSecret()
+        && (isStaff() || request.time > resource.data.at + duration.value(120, 's'));
+      allow delete: if isBooth();
     }
     // ภาพร่างให้มือถือแต่ง: ชื่อเอกสารคือรหัสลับของรอบนั้น อ่านได้เฉพาะคนที่รู้รหัส (ห้าม list)
     match /drafts/{token} {
       allow get: if true;
       allow list: if false;
-      allow write: if isBooth();
+      allow write: if isStaff();
     }
     match /commands/main {
-      allow read: if isBooth();
+      allow read: if isStaff();
       allow create, update: if request.auth != null
         && request.resource.data.keys().hasOnly(['token', 'uid', 'at', 'templateId', 'action', 'stickers'])
         && request.resource.data.uid == request.auth.uid

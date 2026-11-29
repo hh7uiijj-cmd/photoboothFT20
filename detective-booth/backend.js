@@ -106,7 +106,10 @@ async function firebaseBackend() {
       const [pngN, gifN] = await Promise.all([putChunks(ref, 'png', png), putChunks(ref, 'gif', gif)]);
       await fs.updateDoc(ref, { pngN, gifN, status: 'ready' });
     },
-    setToken: token => fs.setDoc(secretRef, { token }),
+    // เครื่องบูธเข้าแบบไม่ระบุตัวตนอัตโนมัติ (ไม่ต้องล็อกอิน) แล้ว "จับคู่" ตัวเองเป็นเจ้าของรหัสรอบใน boothSecret
+    async kioskSignIn() { if (!auth.currentUser) await au.signInAnonymously(auth); return auth.currentUser.uid; },
+    setToken: token => fs.setDoc(secretRef, { token, owner: auth.currentUser.uid, at: fs.serverTimestamp() }),
+    touch: token => fs.setDoc(secretRef, { token, owner: auth.currentUser.uid, at: fs.serverTimestamp() }),
     setState: s => fs.setDoc(stateRef, { ...s, updatedAt: fs.serverTimestamp() }, { merge: true }),
     onCommand(cb) {
       let first = true, last = '';
@@ -210,6 +213,8 @@ async function demoBackend() {
   return {
     isBoothSignedIn: () => true,
     signInBooth: async () => {},
+    async kioskSignIn() { return me; },
+    async touch() {},
     async prune() {
       for (const r of (await list()).slice(CONFIG.maxItems)) {
         await tx('photos', 'readwrite', s => s.delete(r.id));
