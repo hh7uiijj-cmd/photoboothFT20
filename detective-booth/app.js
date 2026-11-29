@@ -190,7 +190,7 @@ async function kiosk() {
   const builtin = await getBuiltinStickers();
   let hidden = [], people = [], person = null;
   const active = () => templates.filter(t => !t.hidden);
-  const layer = $('#personLayer'); layer.classList.toggle('mirror', CONFIG.mirrorPreview);
+  const layer = $('#personLayer');   // ไม่กลับด้าน: คนบนจอ = คนในรูป
   video.classList.toggle('mirror', CONFIG.mirrorPreview);
 
   api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
@@ -306,13 +306,13 @@ async function kiosk() {
   }
   const poseFor = i => { const l = person ? person.poses.filter(x => x?.src) : []; return l.length ? l[i % l.length] : null; };
   const slotAspect = i => { const L = layoutOf(tpl), sl = L.slots[i] || L.slots[0]; return (sl.w * L.width) / (sl.h * L.height); };
-  async function showPose(i) {   // ภาพคนซ้อนบนกล้อง (เลเยอร์กลับซ้ายขวาเหมือนภาพตัวอย่าง)
+  async function showPose(i) {   // ภาพคนซ้อนบนกล้อง ตำแหน่งเดียวกับในรูปจริง
     const p = poseFor(i);
     layer.hidden = !p; if (!p || !video.videoWidth) return;
     layer.width = video.videoWidth; layer.height = video.videoHeight;
     await drawPerson(layer, p, slotAspect(i), { clear: true });
   }
-  async function snap(max, i) { const c = grabFrame(video, max); const p = poseFor(i); if (p) await drawPerson(c, p, slotAspect(i)); return c; }
+  async function snap(max, i) { const c = grabFrame(video, max, CONFIG.mirrorPreview); const p = poseFor(i); if (p) await drawPerson(c, p, slotAspect(i)); return c; }
   async function shoot() {
     if (!['ready', 'decorate'].includes(phase)) return;
     const mine = ++run, n = layoutOf(tpl).slots.length; shots = []; bursts = []; result = null;

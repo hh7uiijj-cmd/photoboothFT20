@@ -33,10 +33,11 @@ export async function drawPerson(canvas, pose, aspect, { clear = false } = {}) {
   g.drawImage(img, x, cy + ch - ph, pw, ph);
 }
 /** จับเฟรมเต็มจากวิดีโอ ย่อให้ด้านยาวไม่เกิน max */
-export function grabFrame(video, max = 1600) {
+export function grabFrame(video, max = 1600, mirror = false) {
   const s = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
-  const c = newCanvas(video.videoWidth * s, video.videoHeight * s);
-  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  const c = newCanvas(video.videoWidth * s, video.videoHeight * s), g = c.getContext('2d');
+  if (mirror) { g.translate(c.width, 0); g.scale(-1, 1); }   // ให้รูปที่ได้ตรงกับภาพบนจอ (แบบกระจก)
+  g.drawImage(video, 0, 0, c.width, c.height); g.setTransform(1, 0, 0, 1, 0, 0);
   return c;
 }
 function cover(g, img, x, y, w, h) {
