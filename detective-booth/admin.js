@@ -1,5 +1,5 @@
 import { PRESETS } from './layouts.js';
-import { render, layoutOf, guidePNG } from './compose.js';
+import { render, layoutOf, guidePNG, drawPerson } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
 import { templateCards, paletteButtons, editTools, ask, shown, setStickerConfig, allCats, catOf, previewUrl } from './app.js';
@@ -87,7 +87,7 @@ export async function admin(api) {
   }));
   api.watchSettings(s => {
     settings = s; setStickerConfig(s);
-    hidden = s.hiddenStickers || []; drawBuiltin(); drawMine(); drawCats(); drawRecipes();
+    hidden = s.hiddenStickers || []; drawBuiltin(); drawMine(); drawCats(); drawRecipes(); drawPeople();
     resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
   });
@@ -130,6 +130,56 @@ export async function admin(api) {
     e.preventDefault(); const name = $('#aCatName').value.trim(); if (!name) return;
     if (allCats().some(c => c.name === name)) return toast('มีหมวดชื่อนี้แล้ว', true);
     busy($('#aCatAdd'), async () => { await saveCats([...allCats(), { id: 'c' + uid().slice(0, 8), name }]); $('#aCatName').value = ''; toast('เพิ่มหมวดแล้ว เลือกหมวดให้สติกเกอร์ได้ที่ช่องเลือกใต้แต่ละชิ้น'); });
+  };
+
+  /* ---------- ถ่ายคู่กับคน (photoboothism): คนละ 3 ท่า ---------- */
+  const POSES = 3;
+  const savePeople = list => api.saveSettings({ people: list });
+  function drawPeople() {
+    const list = settings.people || [];
+    $('#aNoPeople').hidden = list.length > 0;
+    $('#aPeople').replaceChildren(...list.map((p, pi) => {
+      const box = document.createElement('div'); box.className = 'person-row';
+      const head = document.createElement('div'); head.className = 'row';
+      const name = document.createElement('b'); name.textContent = p.name;
+      const acts = document.createElement('span');
+      const mk = (t, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.onclick = () => fn(b); return b; };
+      const upd = (b, fn) => busy(b, () => savePeople(list.map((x, i) => i === pi ? fn(structuredClone(x)) : x)));
+      acts.append(
+        mk('◀', b => { if (pi) { const l = [...list]; [l[pi - 1], l[pi]] = [l[pi], l[pi - 1]]; busy(b, () => savePeople(l)); } }),
+        mk('▶', b => { if (pi < list.length - 1) { const l = [...list]; [l[pi + 1], l[pi]] = [l[pi], l[pi + 1]]; busy(b, () => savePeople(l)); } }),
+        mk('เปลี่ยนชื่อ', b => { const v = prompt('ชื่อ', p.name)?.trim(); if (v) upd(b, x => (x.name = v, x)); }),
+        mk('ลบ', async b => { if (await ask(`ลบ "${p.name}"?`, 'รูปท่าทั้งหมดของคนนี้จะหายไป', 'ใช่ ลบ')) busy(b, () => savePeople(list.filter((_, i) => i !== pi))); }));
+      head.append(name, acts);
+      const grid = document.createElement('div'); grid.className = 'poses';
+      for (let k = 0; k < POSES; k++) {
+        const pose = p.poses?.[k] || {}, cell = document.createElement('div'); cell.className = 'pose';
+        const prev = document.createElement('canvas'); prev.width = 400; prev.height = 300; prev.className = 'pose-prev';
+        const g = prev.getContext('2d'); g.fillStyle = '#cfd6dc'; g.fillRect(0, 0, 400, 300);
+        if (pose.src) drawPerson(prev, pose, 4 / 3); else { g.fillStyle = '#6b7a86'; g.font = '600 22px sans-serif'; g.textAlign = 'center'; g.fillText(`ท่าที่ ${k + 1} · ยังไม่มีรูป`, 200, 156); }
+        const up = document.createElement('label'); up.className = 'btn'; up.textContent = pose.src ? 'เปลี่ยนรูป' : `อัปท่าที่ ${k + 1}`;
+        const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/webp'; inp.hidden = true; up.append(inp);
+        inp.onchange = async e => {
+          const f = e.target.files[0]; e.target.value = ''; if (!f || !check(f)) return;
+          toast('กำลังอัป...');
+          try { const { url } = await api.uploadAsset(f, 1600); await savePeople(list.map((x, i) => { if (i !== pi) return x; const y = structuredClone(x); y.poses ??= []; y.poses[k] = { side: 'right', h: .85, ...(y.poses[k] || {}), src: url }; return y; })); toast('อัปแล้ว'); }
+          catch (err) { console.error(err); toast('อัปไม่สำเร็จ', true); }
+        };
+        const side = document.createElement('select'); side.ariaLabel = 'ตำแหน่ง';
+        side.append(...[['left', 'ชิดซ้าย'], ['center', 'ตรงกลาง'], ['right', 'ชิดขวา']].map(([v, l]) => new Option(l, v, false, (pose.side || 'right') === v)));
+        side.disabled = !pose.src; side.onchange = () => upd(side, x => (x.poses[k].side = side.value, x));
+        const size = document.createElement('input'); size.type = 'range'; size.min = 40; size.max = 100; size.value = Math.round((pose.h || .85) * 100); size.disabled = !pose.src; size.ariaLabel = 'ขนาด';
+        size.onchange = () => upd(size, x => (x.poses[k].h = size.value / 100, x));
+        const clr = mk('เอาออก', b => upd(b, x => (x.poses[k] = null, x))); clr.hidden = !pose.src;
+        const ctl = document.createElement('div'); ctl.className = 'pose-ctl'; ctl.append(up, side, size, clr);
+        cell.append(prev, ctl); grid.append(cell);
+      }
+      box.append(head, grid); return box;
+    }));
+  }
+  $('#aPersonForm').onsubmit = e => {
+    e.preventDefault(); const name = $('#aPersonName').value.trim(); if (!name) return;
+    busy($('#aPersonAdd'), async () => { await savePeople([...(settings.people || []), { id: 'p' + uid().slice(0, 8), name, poses: [] }]); $('#aPersonName').value = ''; toast('เพิ่มแล้ว อัปรูปท่าได้เลย'); });
   };
 
   /* ---------- สูตรสำเร็จ (ชุดสติกเกอร์ที่แตะครั้งเดียวได้ทั้งชุด) ---------- */

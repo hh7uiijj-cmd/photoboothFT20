@@ -16,6 +16,22 @@ export function loadImage(src) {
 export const layoutOf = t => PRESETS[t.preset] || PRESETS.A;
 const newCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
 
+/**
+ * วาดรูปคน (PNG พื้นใส) ลงบนเฟรมกล้อง ในกรอบที่จะถูกครอปไปเป็นช่องรูป (สัดส่วน aspect ครอปกลางภาพ)
+ * pose = { src, side: 'left'|'right'|'center', h: สัดส่วนความสูงของช่อง }
+ */
+export async function drawPerson(canvas, pose, aspect, { clear = false } = {}) {
+  const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
+  if (clear) g.clearRect(0, 0, W, H);
+  if (!pose?.src) return;
+  const img = await loadImage(pose.src).catch(() => null); if (!img) return;
+  let cw = W, ch = H; if (W / H > aspect) cw = H * aspect; else ch = W / aspect;
+  const cx = (W - cw) / 2, cy = (H - ch) / 2, m = cw * .03;
+  let ph = ch * (pose.h || .85), pw = ph * img.naturalWidth / img.naturalHeight;
+  if (pw > cw * .95) { pw = cw * .95; ph = pw * img.naturalHeight / img.naturalWidth; }
+  const x = pose.side === 'left' ? cx + m : pose.side === 'center' ? cx + (cw - pw) / 2 : cx + cw - pw - m;
+  g.drawImage(img, x, cy + ch - ph, pw, ph);
+}
 /** จับเฟรมเต็มจากวิดีโอ ย่อให้ด้านยาวไม่เกิน max */
 export function grabFrame(video, max = 1600) {
   const s = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
