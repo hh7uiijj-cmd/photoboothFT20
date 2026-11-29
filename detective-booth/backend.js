@@ -98,6 +98,7 @@ async function firebaseBackend() {
   return {
     isBoothSignedIn: () => !!auth.currentUser && !auth.currentUser.isAnonymous,
     signInBooth: (email, pw) => au.signInWithEmailAndPassword(auth, email, pw),
+    async deletePhoto(id) { const ref = fs.doc(photos, id); const sn = await fs.getDoc(ref); if (sn.exists()) await removeItem(id, sn.data()); },
     prune() { pruning = pruning.catch(() => {}).then(doPrune); return pruning; },
     async publish(id, png, gif, thumb) {
       const ref = fs.doc(photos, id);
@@ -215,6 +216,11 @@ async function demoBackend() {
     signInBooth: async () => {},
     async kioskSignIn() { return me; },
     async touch() {},
+    async deletePhoto(id) {
+      await tx('photos', 'readwrite', s => s.delete(id));
+      const u = urls.get(id); if (u) { Object.values(u).forEach(x => URL.revokeObjectURL(x)); urls.delete(id); }
+      changed('photos');
+    },
     async prune() {
       for (const r of (await list()).slice(CONFIG.maxItems)) {
         await tx('photos', 'readwrite', s => s.delete(r.id));

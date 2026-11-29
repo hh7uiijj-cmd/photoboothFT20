@@ -25,6 +25,9 @@ export function ask(title, text, yes) {
 }
 const CATS = [['stamp', 'ตรายาง'], ['label', 'ป้าย'], ['tape', 'เทปกาว'], ['mark', 'รอย/เทปกั้น'], ['mine', 'ของฉัน']];
 /** คลังของตกแต่งแบบแบ่งหมวด (แท็บ) */
+/** สติกเกอร์สำเร็จรูปที่แอดมินไม่ได้ซ่อนไว้ */
+export const shown = (builtin, hidden = []) => builtin.filter(b => !hidden.includes(b.src));
+
 export function paletteButtons(box, list, onPick) {
   const items = list.map(s => ({ ...s, cat: s.cat || 'mine' }));
   const cats = CATS.filter(([c]) => items.some(s => s.cat === c));
@@ -49,7 +52,8 @@ export function paletteButtons(box, list, onPick) {
 }
 /** ปุ่มย้อนกลับ/ล้าง ใต้ตัวแต่ง */
 export function editTools(box, getEditor) {
-  box.innerHTML = '<button type="button" data-t="undo">↶ ย้อนกลับ</button><button type="button" data-t="clear">ล้างของตกแต่ง</button>';
+  box.innerHTML = '<button type="button" data-t="undo">↶ ย้อนกลับ</button><button type="button" data-t="del">ลบชิ้นที่เลือก</button><button type="button" data-t="clear">ล้างทั้งหมด</button>';
+  box.querySelector('[data-t=del]').onclick = () => getEditor()?.removeSelected();
   box.querySelector('[data-t=undo]').onclick = () => getEditor()?.undo();
   box.querySelector('[data-t=clear]').onclick = () => getEditor()?.clear();
 }
@@ -112,12 +116,14 @@ async function kiosk() {
   let stream, phase = 'idle', token = '', tpl, shots = [], bursts = [], result, run = 0, idleTimer, editor, remoteUid = '', draftPath = '';
   let templates = [], library = [], deviceId = localStorage.getItem('cam') || '';
   const builtin = await getBuiltinStickers();
+  let hidden = [];
   const active = () => templates.filter(t => !t.hidden);
   video.classList.toggle('mirror', CONFIG.mirrorPreview);
 
   api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
   api.watchStickers(list => { library = list; if (phase === 'decorate') showPalette(); });
   api.watchSettings(async s => {
+    hidden = s.hiddenStickers || []; if (phase === 'decorate') showPalette();
     const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
     $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
   });
@@ -253,7 +259,7 @@ async function kiosk() {
       } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
     }
   }
-  function showPalette() { paletteButtons($('#palette'), [...library, ...builtin], src => editor?.add(src)); }
+  function showPalette() { paletteButtons($('#palette'), [...library, ...shown(builtin, hidden)], src => editor?.add(src)); }
   editTools($('#edTools'), () => editor);
   /** รับเฉพาะสติกเกอร์ที่มีในคลังหรือในแบบ และตัวเลขอยู่ในช่วงที่ถูกต้อง */
   function cleanStickers(list) {
@@ -275,25 +281,16 @@ async function kiosk() {
       const thumb = await new Promise(r => small.toBlob(r, 'image/jpeg', .82));
       result = { id: uid(), png, gif, thumb };
     } catch (e) { console.error(e); return ui('decorate', 'ประมวลผลภาพไม่สำเร็จ ลองกดยืนยันอีกครั้ง'); }
-    ui('uploading', 'กำลังปักหลักฐานขึ้นบอร์ด...'); publishState({ step: 'uploading', draftUrl: '' });
-    let queued = false;
-    for (let attempt = 1; ; attempt++) {
-      try { await withTimeout(api.publish(result.id, result.png, result.gif, result.thumb), 45000); break; }
-      catch (e) {
-        console.error(e);
-        if (attempt >= 3 || !navigator.onLine) {
-          await outbox.enqueue(result); queued = true; refreshOutbox(); break;
-        }
-        $('#msg').textContent = `เน็ตมีปัญหา ลองใหม่ครั้งที่ ${attempt + 1}...`; await sleep(2000 * attempt);
-      }
-    }
+    // เก็บลงเครื่องก่อน (เร็ว) แล้วโชว์หน้าเสร็จทันที ส่งขึ้นบอร์ดเบื้องหลัง ถ้าส่งไม่สำเร็จจะลองใหม่เองทุก 20 วินาที
+    let queued = true;
+    try { await outbox.enqueue(result); } catch (e) { console.error(e); queued = false; await api.publish(result.id, result.png, result.gif, result.thumb).catch(console.error); }
     api.deleteDraft(draftPath); draftPath = '';
     drawQR($('#doneQr'), viewUrl(result.id));
     URL.revokeObjectURL($('#doneImg').src); $('#doneImg').src = URL.createObjectURL(result.png);
-    $('#doneNote').textContent = queued ? 'เน็ตหลุด เก็บรูปไว้ในเครื่องแล้ว รูปจะขึ้นบอร์ดเองเมื่อเน็ตกลับ สแกนเก็บลิงก์ไว้ได้เลย' : '';
+    $('#doneNote').textContent = queued ? 'กำลังปักรูปขึ้นบอร์ดเบื้องหลัง สแกนเก็บรูปได้เลย ถ้าเน็ตช้า รูปจะขึ้นเองภายหลัง' : '';
     ui('done');
     api.setState({ status: 'busy', step: 'done', lastSessionId: result.id }).catch(console.error);
-    if (!queued) api.prune().catch(e => console.error('FIFO จะลองใหม่รอบหน้า', e));
+    if (queued) { refreshOutbox(); flushOutbox(); } else api.prune().catch(e => console.error('FIFO จะลองใหม่รอบหน้า', e));
   }
   async function refreshOutbox() {
     const n = (await outbox.pending()).length;
@@ -388,9 +385,11 @@ async function phone(token) {
   const btn = $('#shutter'), status = $('#pStatus');
   let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, library = [], editor, draftKey = '', syncT;
   const builtin = await getBuiltinStickers();
+  let hidden = [];
   try { me = await api.phoneSignIn(); }
   catch (e) { console.error(e); status.textContent = 'เชื่อมต่อไม่ได้ ตรวจเน็ตแล้วสแกนใหม่'; return; }
-  api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...builtin], src => editor.add(src)); });
+  api.watchSettings(v => { hidden = v.hiddenStickers || []; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); });
+  api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); });
   api.watchTemplates(list => {
     templates = list.filter(t => !t.hidden);
     if (!templates.some(t => t.id === chosen)) chosen = templates[0]?.id;
@@ -413,7 +412,7 @@ async function phone(token) {
       clearTimeout(syncT); syncT = setTimeout(() => send({ action: 'sync', stickers: list }).catch(() => {}), 700);
     });
     api.draftSrc(token, key).then(u => { if (draftKey === key) editor?.setBase(u); }).catch(e => { console.error(e); status.textContent = 'โหลดภาพร่างไม่ได้ แต่งที่จอบูธแทนได้'; });
-    paletteButtons($('#pPalette'), [...library, ...builtin], src => editor.add(src));
+    paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src));
     editTools($('#pTools'), () => editor);
     $('#pConfirm').disabled = $('#pRetake').disabled = false;
   }

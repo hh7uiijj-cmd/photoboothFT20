@@ -70,7 +70,7 @@ export const toBlob = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(
 
 /** GIF แบบภาพเคลื่อนไหวสั้น: ทุกช่องเล่นเฟรมต่อเนื่องของท่านั้นแบบเดินหน้า-ถอยหลัง */
 export async function makeGIF(t, bursts, stickers) {
-  const L = layoutOf(t), scale = 720 / Math.max(L.width, L.height);
+  const L = layoutOf(t), scale = 540 / Math.max(L.width, L.height);
   const n = Math.min(...bursts.map(b => b.length));
   const order = n > 2 ? [...Array(n).keys(), ...[...Array(n - 2).keys()].map(i => n - 2 - i)] : [...Array(n).keys()];
   const gif = GIFEncoder();
