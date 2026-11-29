@@ -56,7 +56,14 @@ export async function render(t, photos, stickers = t.stickers || [], scale = 1, 
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x + w / 2, y + h / 2);
     }
   });
-  if (overlay) g.drawImage(overlay, 0, 0, W, H);
+  if (overlay) {
+    if (t.punch === false) g.drawImage(overlay, 0, 0, W, H);
+    else {   // เจาะช่องรูปให้อัตโนมัติ: ไม่ว่าไฟล์กรอบจะโปร่งใสหรือไม่ รูปถ่ายก็ไม่ถูกบัง
+      const o = newCanvas(W, H), og = o.getContext('2d'); og.drawImage(overlay, 0, 0, W, H);
+      L.slots.forEach(s => { const b = t.photoBorder ? Math.min(s.w * W, s.h * H) * .045 : 0; og.clearRect(s.x * W - b, s.y * H - b, s.w * W + b * 2, s.h * H + b * 2); });
+      g.drawImage(o, 0, 0);
+    }
+  }
   stickers.forEach((s, i) => {
     const img = stImgs[i]; if (!img) return;
     const w = s.s * W, h = w * img.naturalHeight / img.naturalWidth;

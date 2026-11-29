@@ -113,7 +113,7 @@ export async function admin(api) {
   function edit(t) {
     cur = structuredClone(t);
     F.tname.value = cur.name || ''; F.preset.value = cur.preset; F.bg.value = cur.bg || '#efe6d2';
-    F.order.value = cur.order ?? 1; F.hide.checked = !!cur.hidden; F.border.checked = !!cur.photoBorder;
+    F.order.value = cur.order ?? 1; F.hide.checked = !!cur.hidden; F.border.checked = !!cur.photoBorder; F.punch.checked = cur.punch !== false;
     F.texture.value = TEXTURES.some(([v]) => v === cur.bgImage) ? cur.bgImage : '';
     $('#tDelete').textContent = cur.builtin ? 'คืนค่าเริ่มต้น' : 'ลบแบบนี้';
     $('#tDelete').hidden = !!cur.isNew;
@@ -123,6 +123,7 @@ export async function admin(api) {
   F.preset.onchange = () => { cur.stickers = editor.stickers; cur.preset = F.preset.value; makeEditor(); refreshBase(); };
   F.bg.oninput = () => { cur.bg = F.bg.value; refreshBase(); };
   F.texture.onchange = () => { cur.bgImage = F.texture.value; refreshBase(); };
+  F.punch.onchange = () => { cur.punch = F.punch.checked; refreshBase(); };
   F.border.onchange = () => { cur.photoBorder = F.border.checked; refreshBase(); };
   const upload = (input, key) => input.onchange = async e => {
     const f = e.target.files[0]; e.target.value = ''; if (!f || !check(f)) return;
@@ -144,7 +145,7 @@ export async function admin(api) {
     busy($('#tSave'), async () => {
       const { isNew, ...t } = cur;
       await api.saveTemplate({ ...t, name: F.tname.value.trim() || 'ไม่มีชื่อ', preset: F.preset.value, bg: F.bg.value,
-        order: Number(F.order.value) || 1, hidden: F.hide.checked, photoBorder: F.border.checked, stickers: editor.stickers,
+        order: Number(F.order.value) || 1, hidden: F.hide.checked, photoBorder: F.border.checked, punch: F.punch.checked, stickers: editor.stickers,
         bgImage: cur.bgImage || '', overlay: cur.overlay || '' });
       toast('บันทึกแล้ว'); dlg.close();
     });
