@@ -322,3 +322,4 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 #decor aside{overflow-y:auto}
 #decor #palette{min-height:150px;flex:1 0 auto}
 #decor .commit{position:sticky;bottom:0;background:#fff;padding-top:.5rem;z-index:2}
+.cards{grid-auto-rows:max-content;align-content:start}.tcard{overflow:hidden}
