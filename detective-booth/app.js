@@ -108,6 +108,25 @@ export async function previewUrl(t, h = 260) {
   if (!previews.has(key)) previews.set(key, render(t, null, t.stickers, h / layoutOf(t).height).then(c => c.toDataURL('image/png')));
   return previews.get(key);
 }
+/** การ์ดเลือกสีกรอบ พร้อมภาพตัวอย่างของแบบนั้นในแต่ละสี */
+export async function colorCards(box, t, onPick, selectedId) {
+  const d = await loadThemes();
+  box.replaceChildren(...d.themes.map(th => {
+    const v = { ...t, stickers: applyTheme(t.stickers || [], th, d, t.preset) };
+    const b = document.createElement('button'); b.type = 'button';
+    b.className = 'tcard' + (th.id === selectedId ? ' on' : '') + (layoutOf(t).width > layoutOf(t).height ? ' wide' : '');
+    b.setAttribute('aria-pressed', th.id === selectedId);
+    const img = new Image(); img.alt = ''; previewUrl(v).then(u => img.src = u).catch(console.error);
+    const cap = document.createElement('span'); cap.innerHTML = '<b></b>'; cap.querySelector('b').textContent = th.name;
+    b.append(img, cap); b.onclick = () => onPick(v, th); return b;
+  }));
+}
+/** ใส่สีให้แบบ (จากสติกเกอร์ที่ส่งมา หรือสีตั้งต้น) */
+async function withTheme(t, stickers) {
+  if (!t?.themed) return t;
+  const d = await loadThemes(), th = themeOf(stickers, d) || d.themes.find(x => x.id === d.default) || d.themes[0];
+  return th ? { ...t, stickers: applyTheme(t.stickers || [], th, d, t.preset), colored: true } : t;
+}
 /** การ์ดเลือกแบบ */
 export function templateCards(box, list, onPick, selectedId) {
   box.replaceChildren(...list.map(t => {
@@ -199,7 +218,7 @@ async function kiosk() {
   let deadline = 0;
   function bumpIdle() {
     clearTimeout(idleTimer);
-    const wait = { choose: 60, ready: 60, decorate: 180, done: 45, error: 60 }[phase];
+    const wait = { choose: 60, color: 60, ready: 60, decorate: 180, done: 45, error: 60 }[phase];
     deadline = wait ? Date.now() + wait * 1000 : 0;
     if (wait) idleTimer = setTimeout(close, wait * 1000);
     tickIdle();
@@ -216,16 +235,21 @@ async function kiosk() {
   function showChooser() {
     templateCards($('#chooser'), active(), t => pick(t));
   }
-  async function open(templateId, requester = '') {
+  async function open(templateId, requester = '', stickers) {
     if (phase !== 'idle') return false;
     remoteUid = requester;
     dlg.showModal(); publishState({ requestUid: requester, lastSessionId: '', step: 'choose', draftUrl: '' });
     startCamera().catch(() => {});
     const t = templateId && active().find(x => x.id === templateId);
-    if (t) return pick(t);
+    if (t) return pick(t.themed ? await withTheme(t, stickers) : t);
     ui('choose'); showChooser(); return false;
   }
   async function pick(t) {
+    if (t.themed && !t.colored) {   // ขั้นเลือกสีกรอบ (มีภาพตัวอย่าง)
+      tpl = t; ui('color', `แบบ "${t.name}" เลือกสีกรอบที่ชอบ`);
+      colorCards($('#colorCards'), t, v => pick({ ...v, colored: true }));
+      return false;
+    }
     tpl = t; const n = layoutOf(t).slots.length;
     ui('opening', 'กำลังเปิดกล้อง...');
     try { await startCamera(); }
@@ -378,7 +402,7 @@ async function kiosk() {
       if (action === 'shoot') {
         if (phase !== 'idle') return;
         const id = active().some(t => t.id === cmd.templateId) ? cmd.templateId : active()[0]?.id;
-        if (await open(id, cmd.uid) && phase === 'ready') shoot();
+        if (await open(id, cmd.uid, cmd.stickers) && phase === 'ready') shoot();
         return;
       }
       if (!remoteUid || cmd.uid !== remoteUid || phase !== 'decorate' || !editor) return;  // สั่งได้เฉพาะคนที่เริ่มรอบนี้
@@ -411,7 +435,7 @@ async function kiosk() {
 async function phone(token) {
   $('#phone').hidden = false;
   const btn = $('#shutter'), status = $('#pStatus');
-  let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, library = [], editor, draftKey = '', syncT;
+  let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, chosenTheme, library = [], editor, draftKey = '', syncT;
   const builtin = await getBuiltinStickers();
   let hidden = [];
   try { me = await api.phoneSignIn(); }
@@ -427,6 +451,13 @@ async function phone(token) {
     $('#pChoose').hidden = $('#pShoot').hidden = sent || finished;
     $('#pChosen').textContent = templates.find(t => t.id === chosen)?.name ? `· ${templates.find(t => t.id === chosen).name}` : '';
     templateCards($('#pCards'), templates, t => { chosen = t.id; drawCards(); render_(); }, chosen);
+    const t = templates.find(x => x.id === chosen), box = $('#pColorBox');
+    box.hidden = !t?.themed || sent || finished;
+    $('#pShootNo').textContent = box.hidden ? '2' : '3';
+    if (!box.hidden) loadThemes().then(d => {
+      if (!d.themes.some(x => x.id === chosenTheme)) chosenTheme = d.default;
+      colorCards($('#pColors'), t, (v, th) => { chosenTheme = th.id; drawCards(); }, chosenTheme);
+    });
   }
   const send = payload => api.sendCommand(token, payload).catch(e => { console.error(e); status.textContent = 'ส่งคำสั่งไม่สำเร็จ ตรวจเน็ตแล้วลองอีกครั้ง'; throw e; });
   const STEP = { choose: 'บูธกำลังเตรียมกล้อง', ready: 'เตรียมตัว มองกล้องที่บูธ', shooting: 'กำลังถ่าย มองกล้องไว้!', review: 'แต่งสติกเกอร์ได้ที่นี่ หรือที่จอบูธ', uploading: 'กำลังปักขึ้นบอร์ด...' };
@@ -478,7 +509,9 @@ async function phone(token) {
     sent = true; drawCards(); render_();
     const fail = () => { if (mineSeen) return; sent = false; drawCards(); render_(); status.textContent = 'บูธไม่รับคำสั่ง QR อาจหมดอายุ ให้สแกนใหม่'; };
     timer = setTimeout(fail, 12000);
-    try { await send({ action: 'shoot', templateId: chosen }); } catch { clearTimeout(timer); fail(); }
+    const t = templates.find(x => x.id === chosen), d = await loadThemes(), th = d.themes.find(x => x.id === chosenTheme);
+    const extra = t?.themed && th ? { stickers: applyTheme(t.stickers || [], th, d, t.preset) } : {};
+    try { await send({ action: 'shoot', templateId: chosen, ...extra }); } catch { clearTimeout(timer); fail(); }
   };
   async function showResult(id) {
     $('#pShoot').hidden = true; status.textContent = 'ปิดคดีแล้ว! โหลดรูปเก็บไว้ได้เลย';

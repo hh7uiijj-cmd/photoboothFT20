@@ -43,6 +43,10 @@
     <h2>เลือกแบบรูป</h2>
     <div id="chooser" class="cards"></div>
   </section>
+  <section id="colorSec">
+    <h2>เลือกสีกรอบ</h2>
+    <div id="colorCards" class="cards"></div>
+  </section>
   <div class="view">
     <video id="video" autoplay muted playsinline></video>
     <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>เสร็จแล้ว!</h2><p>สแกนเพื่อรับรูปลงมือถือ</p><div id="doneQr" class="qr"></div><p id="doneNote"></p></div></div>
@@ -112,8 +116,9 @@
   <div class="folder">
     <header class="phead"><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1>บูธถ่ายรูปนักสืบ</h1></header>
     <p id="pStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
-    <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div></section>
-    <section id="pShoot"><h2>2. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
+    <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div>
+      <div id="pColorBox" hidden><h2>2. เลือกสีกรอบ</h2><div id="pColors" class="cards strip"></div></div></section>
+    <section id="pShoot"><h2><span id="pShootNo">2</span>. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
     <section id="pDecor" hidden>
       <div id="pEditor"></div>
       <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่ม · ลากบนรูปเพื่อย้าย · ใช้สองนิ้วย่อ/หมุน</p>
