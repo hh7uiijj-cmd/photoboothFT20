@@ -2,7 +2,7 @@ import { PRESETS } from './layouts.js';
 import { render, layoutOf, guidePNG } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
-import { templateCards, paletteButtons, editTools, ask } from './app.js';
+import { templateCards, paletteButtons, editTools, ask, shown } from './app.js';
 import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
@@ -23,7 +23,7 @@ export async function admin(api) {
   $('#admin').hidden = false;
   $('#aDemo').hidden = !isDemo;
   const builtin = await getBuiltinStickers();
-  let templates = [], library = [];
+  let templates = [], library = [], hidden = [];
   const toast = (m, bad) => { const t = $('#toast'); t.textContent = m; t.className = bad ? 'bad show' : 'show'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3000); };
   const check = f => {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast(`${f.name}: ใช้ได้เฉพาะ PNG, JPG, WEBP`, true); return false; }
@@ -69,7 +69,15 @@ export async function admin(api) {
     }));
     $('#aNoStickers').hidden = list.length > 0;
   });
+  const drawBuiltin = () => $('#aBuiltin').replaceChildren(...builtin.map(b => {
+    const off = hidden.includes(b.src), d = document.createElement('div'); d.className = 'lib' + (off ? ' off' : '');
+    const img = new Image(); img.src = b.src; img.alt = b.name || '';
+    const btn = document.createElement('button'); btn.textContent = off ? 'แสดง' : 'ซ่อน';
+    btn.onclick = () => busy(btn, () => api.saveSettings({ hiddenStickers: off ? hidden.filter(x => x !== b.src) : [...hidden, b.src] }));
+    d.append(img, btn); return d;
+  }));
   api.watchSettings(s => {
+    hidden = s.hiddenStickers || []; drawBuiltin();
     resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
   });
@@ -101,7 +109,7 @@ export async function admin(api) {
     $('#tBgImgRemove').hidden = !cur.bgImage; $('#tOverlayRemove').hidden = !cur.overlay;
   }
   function makeEditor() { editor = createEditor($('#tEditor'), cur, cur.stickers || []); }
-  function palette() { paletteButtons($('#tPalette'), [...library, ...builtin], src => editor.add(src)); }
+  function palette() { paletteButtons($('#tPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); }
   function edit(t) {
     cur = structuredClone(t);
     F.tname.value = cur.name || ''; F.preset.value = cur.preset; F.bg.value = cur.bg || '#efe6d2';
