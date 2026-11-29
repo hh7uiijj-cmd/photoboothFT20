@@ -2,7 +2,7 @@ import { PRESETS } from './layouts.js';
 import { render, layoutOf, guidePNG } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
-import { templateCards, paletteButtons, editTools, ask, shown, setStickerConfig, allCats, catOf, BASE_CATS, previewUrl } from './app.js';
+import { templateCards, paletteButtons, editTools, ask, shown, setStickerConfig, allCats, catOf, previewUrl } from './app.js';
 import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
@@ -104,31 +104,32 @@ export async function admin(api) {
   $('#aNew').onclick = () => edit({ id: 'custom-' + uid(), name: 'แบบใหม่', preset: 'C', bg: '#efe6d2', stickers: [], order: templates.length + 1, isNew: true });
 
   /* ---------- หมวดสติกเกอร์ ---------- */
+  const saveCats = list => api.saveSettings({ catList: list });
   function drawCats() {
-    const custom = settings.stickerCatList || [];
-    $('#aCats').replaceChildren(...allCats().map(c => {
+    const list = allCats();
+    $('#aCats').replaceChildren(...list.map((c, i) => {
       const d = document.createElement('div'); d.className = 'catchip';
-      const n = document.createElement('span'); n.textContent = c.name; d.append(n);
-      const count = [...builtin, ...library].filter(x => catOf(x) === c.id).length;
-      const k = document.createElement('small'); k.textContent = `${count} ชิ้น`; d.append(k);
-      if (!BASE_CATS.some(b => b.id === c.id)) {
-        const ren = document.createElement('button'); ren.type = 'button'; ren.textContent = 'เปลี่ยนชื่อ';
-        ren.onclick = () => { const v = prompt('ชื่อหมวดใหม่', c.name)?.trim(); if (v) busy(ren, () => api.saveSettings({ stickerCatList: custom.map(x => x.id === c.id ? { ...x, name: v } : x) })); };
-        const del = document.createElement('button'); del.type = 'button'; del.textContent = 'ลบ';
-        del.onclick = async () => {
-          if (!await ask(`ลบหมวด "${c.name}"?`, 'สติกเกอร์ในหมวดนี้จะย้ายไปอยู่หมวด "ของฉัน"', 'ใช่ ลบหมวด')) return;
-          const map = { ...(settings.stickerCats || {}) }; Object.keys(map).forEach(k => { if (map[k] === c.id) map[k] = 'mine'; });
-          busy(del, () => api.saveSettings({ stickerCatList: custom.filter(x => x.id !== c.id), stickerCats: map }));
-        };
-        d.append(ren, del);
-      }
+      const btn = (t, label, fn, off) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.ariaLabel = label; b.title = label; b.disabled = !!off; b.onclick = () => fn(b); return b; };
+      const move = dir => b => { const l = [...list], j = i + dir; [l[i], l[j]] = [l[j], l[i]]; busy(b, () => saveCats(l)); };
+      const n = document.createElement('span'); n.textContent = c.name;
+      const k = document.createElement('small'); k.textContent = `${[...builtin, ...library].filter(x => catOf(x) === c.id).length} ชิ้น`;
+      d.append(btn('◀', 'เลื่อนไปซ้าย', move(-1), i === 0), n, k,
+        btn('เปลี่ยนชื่อ', 'เปลี่ยนชื่อหมวด', b => { const v = prompt('ชื่อหมวดใหม่', c.name)?.trim(); if (v) busy(b, () => saveCats(list.map(x => x.id === c.id ? { ...x, name: v } : x))); }),
+        btn('ลบ', 'ลบหมวด', async b => {
+          const to = list.find(x => x.id !== c.id);
+          if (!await ask(`ลบหมวด "${c.name}"?`, `สติกเกอร์ในหมวดนี้จะย้ายไปอยู่หมวด "${to.name}"`, 'ใช่ ลบหมวด')) return;
+          const map = { ...(settings.stickerCats || {}) };
+          [...builtin, ...library].forEach(x => { if (catOf(x) === c.id) map[x.src] = to.id; });
+          busy(b, () => api.saveSettings({ catList: list.filter(x => x.id !== c.id), stickerCats: map }));
+        }, list.length <= 1),
+        btn('▶', 'เลื่อนไปขวา', move(1), i === list.length - 1));
       return d;
     }));
   }
   $('#aCatForm').onsubmit = e => {
     e.preventDefault(); const name = $('#aCatName').value.trim(); if (!name) return;
     if (allCats().some(c => c.name === name)) return toast('มีหมวดชื่อนี้แล้ว', true);
-    busy($('#aCatAdd'), async () => { await api.saveSettings({ stickerCatList: [...(settings.stickerCatList || []), { id: 'c' + uid().slice(0, 8), name }] }); $('#aCatName').value = ''; toast('เพิ่มหมวดแล้ว เลือกหมวดให้สติกเกอร์ได้ที่ช่องเลือกใต้แต่ละชิ้น'); });
+    busy($('#aCatAdd'), async () => { await saveCats([...allCats(), { id: 'c' + uid().slice(0, 8), name }]); $('#aCatName').value = ''; toast('เพิ่มหมวดแล้ว เลือกหมวดให้สติกเกอร์ได้ที่ช่องเลือกใต้แต่ละชิ้น'); });
   };
 
   /* ---------- สูตรสำเร็จ (ชุดสติกเกอร์ที่แตะครั้งเดียวได้ทั้งชุด) ---------- */
