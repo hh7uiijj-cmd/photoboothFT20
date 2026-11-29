@@ -2,7 +2,7 @@ import { PRESETS } from './layouts.js';
 import { render, layoutOf, guidePNG } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
-import { templateCards, paletteButtons, editTools } from './app.js';
+import { templateCards, paletteButtons, editTools, ask } from './app.js';
 import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
@@ -31,6 +31,27 @@ export async function admin(api) {
     return true;
   };
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { console.error(e); toast('ไม่สำเร็จ: ' + (e.code || e.message), true); } finally { btn.disabled = false; } };
+
+  // รูปบนบอร์ด: ลบทีละรูปหรือทั้งหมด
+  let boardPhotos = [];
+  api.watchPhotos(items => {
+    boardPhotos = items;
+    $('#aNoPhotos').hidden = !!items.length; $('#aPhotosClear').hidden = !items.length;
+    $('#aPhotos').replaceChildren(...items.map(it => {
+      const d = document.createElement('div'); d.className = 'lib ph';
+      const im = document.createElement('img'); im.src = it.thumbUrl; im.alt = 'รูปบนบอร์ด';
+      const b = document.createElement('button'); b.textContent = 'ลบ';
+      b.onclick = async () => {
+        if (!await ask('ลบรูปนี้ออกจากบอร์ด?', 'ลบแล้วกู้คืนไม่ได้ (ลิงก์ของรูปนี้จะเปิดไม่ได้อีก)', 'ใช่ ลบ')) return;
+        busy(b, async () => { await api.deletePhoto(it.id); toast('ลบรูปแล้ว'); });
+      };
+      d.append(im, b); return d;
+    }));
+  });
+  $('#aPhotosClear').onclick = async e => {
+    if (!boardPhotos.length || !await ask(`ลบรูปทั้ง ${boardPhotos.length} รูป?`, 'ลบแล้วกู้คืนไม่ได้', 'ใช่ ลบทั้งหมด')) return;
+    busy(e.target, async () => { for (const it of [...boardPhotos]) await api.deletePhoto(it.id); toast('ลบรูปทั้งหมดแล้ว'); });
+  };
 
   api.watchTemplates(list => {
     templates = list;

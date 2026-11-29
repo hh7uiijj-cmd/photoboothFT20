@@ -275,25 +275,16 @@ async function kiosk() {
       const thumb = await new Promise(r => small.toBlob(r, 'image/jpeg', .82));
       result = { id: uid(), png, gif, thumb };
     } catch (e) { console.error(e); return ui('decorate', 'ประมวลผลภาพไม่สำเร็จ ลองกดยืนยันอีกครั้ง'); }
-    ui('uploading', 'กำลังปักหลักฐานขึ้นบอร์ด...'); publishState({ step: 'uploading', draftUrl: '' });
-    let queued = false;
-    for (let attempt = 1; ; attempt++) {
-      try { await withTimeout(api.publish(result.id, result.png, result.gif, result.thumb), 45000); break; }
-      catch (e) {
-        console.error(e);
-        if (attempt >= 3 || !navigator.onLine) {
-          await outbox.enqueue(result); queued = true; refreshOutbox(); break;
-        }
-        $('#msg').textContent = `เน็ตมีปัญหา ลองใหม่ครั้งที่ ${attempt + 1}...`; await sleep(2000 * attempt);
-      }
-    }
+    // เก็บลงเครื่องก่อน (เร็ว) แล้วโชว์หน้าเสร็จทันที ส่งขึ้นบอร์ดเบื้องหลัง ถ้าส่งไม่สำเร็จจะลองใหม่เองทุก 20 วินาที
+    let queued = true;
+    try { await outbox.enqueue(result); } catch (e) { console.error(e); queued = false; await api.publish(result.id, result.png, result.gif, result.thumb).catch(console.error); }
     api.deleteDraft(draftPath); draftPath = '';
     drawQR($('#doneQr'), viewUrl(result.id));
     URL.revokeObjectURL($('#doneImg').src); $('#doneImg').src = URL.createObjectURL(result.png);
-    $('#doneNote').textContent = queued ? 'เน็ตหลุด เก็บรูปไว้ในเครื่องแล้ว รูปจะขึ้นบอร์ดเองเมื่อเน็ตกลับ สแกนเก็บลิงก์ไว้ได้เลย' : '';
+    $('#doneNote').textContent = queued ? 'กำลังปักรูปขึ้นบอร์ดเบื้องหลัง สแกนเก็บรูปได้เลย ถ้าเน็ตช้า รูปจะขึ้นเองภายหลัง' : '';
     ui('done');
     api.setState({ status: 'busy', step: 'done', lastSessionId: result.id }).catch(console.error);
-    if (!queued) api.prune().catch(e => console.error('FIFO จะลองใหม่รอบหน้า', e));
+    if (queued) { refreshOutbox(); flushOutbox(); } else api.prune().catch(e => console.error('FIFO จะลองใหม่รอบหน้า', e));
   }
   async function refreshOutbox() {
     const n = (await outbox.pending()).length;
