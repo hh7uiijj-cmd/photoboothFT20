@@ -322,3 +322,15 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 #decor aside{overflow-y:auto}
 #decor #palette{min-height:150px;flex:1 0 auto}
 #decor .commit{position:sticky;bottom:0;background:#fff;padding-top:.5rem;z-index:2}
+.cards{grid-auto-rows:max-content;align-content:start}.tcard{overflow:hidden}
+
+/* ขั้นเลือกสีกรอบ */
+#colorSec{display:none}
+#camDlg[data-phase=color] #colorSec{display:block}
+#colorSec h2{text-align:center;margin-bottom:.8rem}
+#colorCards{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+#colorCards .tcard img{height:clamp(200px,40dvh,380px)}
+#camDlg[data-phase=color] [data-s="1"]{color:var(--text);background:var(--accent-soft)}
+#camDlg[data-phase=color] [data-s="1"] b{background:var(--accent);color:#fff}
+#camDlg[data-phase=color] :is(#backBtn,#cancelBtn){display:inline-block}
+#pColorBox{margin-top:1rem}#pColorBox h2{margin-bottom:.5rem}
