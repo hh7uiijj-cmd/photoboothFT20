@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detective Photo Booth</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<main id="kiosk" hidden>
+  <header>
+    <div><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1 id="title" title="กดค้างเพื่อเปิดเมนูผู้ดูแล"></h1></div>
+    <div class="hdr-right"><span id="outbox" class="tag warn" hidden></span><span id="demo" class="tag" hidden>โหมดทดลอง: QR ใช้กับมือถือไม่ได้</span>
+      <nav id="staffNav" aria-label="เมนูผู้ดูแล"><button id="gearBtn">ตั้งค่ากล้อง</button><button id="fullBtn">เต็มจอ</button></nav></div>
+  </header>
+  <section id="stage">
+    <div id="cork">
+      <div class="board-head"><h2>แฟ้มผู้ต้องสงสัยล่าสุด</h2><span id="count"></span></div>
+      <p id="empty">ยังไม่มีแฟ้มคดี<br><span>มาเป็นผู้ต้องสงสัยคนแรกกัน</span></p>
+      <div id="board"></div>
+    </div>
+    <aside id="startPanel">
+      <div class="path main-path">
+        <p class="path-label">ถ่ายที่จอนี้</p>
+        <button id="tapHint" class="primary big">เริ่มถ่ายรูป</button>
+        <p class="path-note">เลือกแบบ ถ่าย แต่ง แล้วสแกนรับรูป</p>
+      </div>
+      <div class="or"><span>หรือ</span></div>
+      <div class="path" id="qrPanel">
+        <p class="path-label">ใช้มือถือเป็นรีโมต</p>
+        <div id="remoteQr" class="qr"></div>
+        <ol class="howto"><li>สแกน QR นี้</li><li>เลือกแบบรูปในมือถือ</li><li>กดถ่าย แล้วมองกล้อง</li></ol>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<dialog id="camDlg" data-phase="idle">
+  <ol id="steps" aria-label="ขั้นตอน"><li data-s="1"><b>1</b>เลือกแบบ</li><li class="sep" aria-hidden="true"></li><li data-s="2"><b>2</b>ถ่ายรูป</li><li class="sep" aria-hidden="true"></li><li data-s="3"><b>3</b>แต่งรูป</li><li class="sep" aria-hidden="true"></li><li data-s="4"><b>4</b>รับรูป</li></ol>
+  <p id="idleWarn" role="status" hidden></p>
+  <section id="pickSec">
+    <h2>เลือกแบบรูป</h2>
+    <div id="chooser" class="cards"></div>
+  </section>
+  <div class="view">
+    <video id="video" autoplay muted playsinline></video>
+    <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>เสร็จแล้ว!</h2><p>สแกนเพื่อรับรูปลงมือถือ</p><div id="doneQr" class="qr"></div><p id="doneNote"></p></div></div>
+    <div id="count3"></div>
+    <div id="flash"></div>
+  </div>
+  <section id="decor">
+    <div id="editor"></div>
+    <aside>
+      <h3>ของตกแต่ง</h3>
+      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่มลงรูป แล้วลากบนรูปเพื่อจัดตำแหน่ง · ใช้สองนิ้วหรือจุดมุมเพื่อย่อ/หมุน</p>
+      <div id="palette"></div>
+      <div id="edTools" class="edtools"></div>
+      <div class="commit">
+        <p class="consent">เมื่อกดปุ่มนี้ รูปจะขึ้นบอร์ดสาธารณะ ผู้อื่นเห็นและโหลดได้ และจะถูกลบเมื่อหลุดจาก 15 รูปล่าสุด</p>
+        <button id="confirmBtn" class="primary big">ปักขึ้นบอร์ด</button>
+      </div>
+    </aside>
+  </section>
+  <div id="thumbs"></div>
+  <p id="msg" aria-live="polite"></p>
+  <div class="actions">
+    <button id="cancelBtn" class="quiet" data-close-cam>ยกเลิก</button>
+    <button id="backBtn" class="quiet">เปลี่ยนแบบ</button>
+    <button id="retakeBtn" class="quiet">ถ่ายใหม่</button>
+    <span class="spacer"></span>
+    <button id="startBtn" class="primary big">เริ่มถ่าย</button>
+    <button id="finishBtn" class="primary big" data-close-cam>เสร็จแล้ว</button>
+  </div>
+</dialog>
+
+<dialog id="askDlg">
+  <h2 id="askTitle"></h2><p id="askText"></p>
+  <div class="actions"><button id="askNo" class="primary">ไม่ใช่ กลับไปแต่งต่อ</button><button id="askYes" class="danger"></button></div>
+</dialog>
+
+<dialog id="itemDlg">
+  <img class="big" alt="แฟ้มผู้ต้องสงสัย">
+  <div class="side">
+    <div class="qr"></div><p>สแกนเพื่อรับรูปลงมือถือ</p>
+    <button data-dl="png">โหลด PNG</button><button data-dl="gif">โหลด GIF</button>
+    <form method="dialog"><button>ปิด</button></form>
+  </div>
+</dialog>
+
+<dialog id="setDlg">
+  <h2>เลือกกล้อง</h2><select id="camSelect"></select>
+  <form method="dialog"><button class="primary">ปิด</button></form>
+</dialog>
+
+<dialog id="loginDlg">
+  <form id="loginForm">
+    <h2>เข้าสู่ระบบเครื่องบูธ</h2>
+    <input name="email" type="email" placeholder="อีเมลบัญชีบูธ" required>
+    <input name="password" type="password" placeholder="รหัสผ่าน" required>
+    <button class="primary">เปิดบูธ</button><p id="loginErr"></p>
+  </form>
+</dialog>
+
+<main id="phone" hidden>
+  <div class="folder">
+    <header class="phead"><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1>บูธถ่ายรูปนักสืบ</h1></header>
+    <p id="pStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
+    <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div></section>
+    <section id="pShoot"><h2>2. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
+    <section id="pDecor" hidden>
+      <div id="pEditor"></div>
+      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่ม · ลากบนรูปเพื่อย้าย · ใช้สองนิ้วย่อ/หมุน</p>
+      <div id="pTools" class="edtools"></div>
+      <div id="pPalette"></div>
+      <div class="pbtns">
+        <p class="consent">เมื่อกดยืนยัน รูปจะขึ้นบอร์ดสาธารณะ ผู้อื่นเห็นและโหลดได้</p>
+        <div><button id="pRetake" type="button" class="quiet">ถ่ายใหม่</button><button id="pConfirm" type="button" class="primary">ยืนยัน ปักขึ้นบอร์ด</button></div>
+      </div>
+    </section>
+    <div id="pResult" hidden></div>
+  </div>
+</main>
+
+
+<main id="admin" hidden>
+  <header><div><h1>หลังบ้าน · ดีไซน์บูธ</h1><p>แก้แบบ อัปกรอบ PNG และสติกเกอร์ <span id="aDemo" class="tag" hidden>โหมดทดลอง: บันทึกเฉพาะเบราว์เซอร์นี้</span></p></div>
+    <nav><a class="btn" href="./">ไปหน้าบูธ</a></nav></header>
+  <section class="panel">
+    <div class="row"><h2>แบบรูป (แตะเพื่อแก้)</h2><button id="aNew" class="primary">+ เพิ่มแบบใหม่</button></div>
+    <div id="aTemplates" class="cards"></div>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>สติกเกอร์ของฉัน</h2><label class="btn primary">+ อัป PNG<input id="aStickerFile" type="file" accept="image/png,image/webp" multiple hidden></label></div>
+    <p class="hint">แนะนำ PNG พื้นหลังโปร่งใส ไม่เกิน 5 MB · ของตกแต่งตั้งต้น (ตรายาง เทปกาว ป้าย รอยมือ รอยเท้า) ทำจากภาพถ่ายจริง CC0 ใช้ได้ทุกแบบอยู่แล้ว</p>
+    <p id="aNoStickers" class="hint">ยังไม่มีสติกเกอร์ที่อัปเอง</p>
+    <div id="aStickers" class="libgrid"></div>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>พื้นบอร์ดหน้าบูธ</h2><span><label class="btn">เปลี่ยนรูป<input id="aBoardFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button id="aBoardRemove">ใช้ไม้ก๊อกตั้งต้น</button></span></div>
+    <div id="aBoard"></div>
+  </section>
+</main>
+
+<dialog id="tplDlg">
+  <form id="tplForm">
+    <h2 id="tDlgTitle"></h2>
+    <div class="tplgrid">
+      <div>
+        <div id="tEditor"></div>
+        <h3>ของตกแต่งตั้งต้นของแบบนี้ <small>แตะเพื่อเพิ่ม แล้วลากจัดตำแหน่ง</small></h3>
+        <div id="tTools" class="edtools"></div>
+        <div id="tPalette"></div>
+      </div>
+      <div class="fields">
+        <label>ชื่อแบบ<input name="tname" maxlength="40" required></label>
+        <label>เลย์เอาต์ (จำนวนช่อง)<select id="tPreset" name="preset"></select></label>
+        <label>สีพื้น<input name="bg" type="color"></label>
+        <label>พื้นผิวสำเร็จรูป (ภาพถ่ายจริง CC0)<select id="tTexture" name="texture"></select></label>
+        <label class="chk"><input name="border" type="checkbox"> ขอบกระดาษอัดรูปพร้อมเงา</label>
+        <div class="up"><span>รูปพื้นหลัง (อยู่ใต้รูปถ่าย) · <i id="tBgImgState"></i></span>
+          <label class="btn">อัป<input id="tBgImg" type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" id="tBgImgRemove">เอาออก</button></div>
+        <div class="up"><span>กรอบ PNG (ทับบนรูปถ่าย เจาะช่องโปร่งใส) · <i id="tOverlayState"></i></span>
+          <label class="btn">อัป<input id="tOverlay" type="file" accept="image/png,image/webp" hidden></label><button type="button" id="tOverlayRemove">เอาออก</button></div>
+        <button type="button" id="tGuide">โหลดแม่แบบช่อง (ไปทำกรอบใน Canva)</button>
+        <label>ลำดับที่แสดง<input name="order" type="number" min="1" max="99"></label>
+        <label class="chk"><input name="hide" type="checkbox"> ซ่อนแบบนี้จากหน้าบูธ</label>
+        <div class="actions">
+          <button id="tSave" class="primary">บันทึก</button>
+          <button type="button" id="tDelete"></button>
+          <button type="button" onclick="this.closest('dialog').close()">ปิด</button>
+        </div>
+      </div>
+    </div>
+  </form>
+</dialog>
+<div id="toast" role="status"></div>
+
+<template id="resultTpl">
+  <img class="big" alt="รูปของคุณ (PNG)">
+  <div class="dl2"><button data-dl="png" class="primary">โหลดรูป PNG</button><button data-dl="gif">โหลดภาพเคลื่อนไหว GIF</button></div>
+  <details class="gifbox"><summary>ดูภาพเคลื่อนไหว GIF</summary><img class="anim" alt="ภาพเคลื่อนไหว GIF"></details>
+  <div class="fanbox"><p>ชอบไหม? ติดตามกิจกรรมต่อได้ที่เพจ</p><a data-fan class="fan" target="_blank" rel="noopener"></a></div>
+</template>
+
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>

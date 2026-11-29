@@ -1,0 +1,478 @@
+import { CONFIG } from './config.js';
+import { createBackend, isDemo, uid, getBuiltinStickers } from './backend.js';
+import { grabFrame, render, makeGIF, toBlob, layoutOf } from './compose.js';
+import { createEditor } from './editor.js';
+import * as outbox from './outbox.js';
+
+const $ = s => document.querySelector(s);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const params = new URLSearchParams(location.search);
+const base = location.href.split(/[?#]/)[0];
+const viewUrl = id => `${base}?view=${encodeURIComponent(id)}`;
+const fanUrl = /^https:\/\//.test(CONFIG.fanpageUrl) ? CONFIG.fanpageUrl : '';
+let api;
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+/** ถามยืนยันก่อนทำสิ่งที่ทำให้รูปหาย */
+export function ask(title, text, yes) {
+  const d = $('#askDlg'); $('#askTitle').textContent = title; $('#askText').textContent = text; $('#askYes').textContent = yes;
+  d.showModal();
+  return new Promise(ok => {
+    const done = v => { d.close(); ok(v); };
+    $('#askYes').onclick = () => done(true); $('#askNo').onclick = () => done(false);
+    d.oncancel = e => { e.preventDefault(); done(false); };
+  });
+}
+const CATS = [['stamp', 'ตรายาง'], ['label', 'ป้าย'], ['tape', 'เทปกาว'], ['mark', 'รอย/เทปกั้น'], ['mine', 'ของฉัน']];
+/** คลังของตกแต่งแบบแบ่งหมวด (แท็บ) */
+export function paletteButtons(box, list, onPick) {
+  const items = list.map(s => ({ ...s, cat: s.cat || 'mine' }));
+  const cats = CATS.filter(([c]) => items.some(s => s.cat === c));
+  let cur = box.dataset.cat && cats.some(([c]) => c === box.dataset.cat) ? box.dataset.cat : cats[0]?.[0];
+  box.classList.add('palbox');
+  const tabs = document.createElement('div'); tabs.className = 'paltabs'; tabs.setAttribute('role', 'tablist');
+  const grid = document.createElement('div'); grid.className = 'palette';
+  function show() {
+    box.dataset.cat = cur; grid.classList.toggle('wide', cur !== 'tape' && cur !== 'mine');
+    tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.c === cur));
+    grid.replaceChildren(...items.filter(s => s.cat === cur).map(s => {
+      const b = document.createElement('button'); b.type = 'button'; b.title = s.name || '';
+      const img = new Image(); img.src = s.src; img.alt = s.name || 'ของตกแต่ง'; img.loading = 'lazy';
+      b.append(img); b.onclick = () => onPick(s.src); return b;
+    }));
+  }
+  tabs.append(...cats.map(([c, label]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.dataset.c = c; b.textContent = label;
+    b.onclick = () => { cur = c; show(); }; return b;
+  }));
+  box.replaceChildren(tabs, grid); show();
+}
+/** ปุ่มย้อนกลับ/ล้าง ใต้ตัวแต่ง */
+export function editTools(box, getEditor) {
+  box.innerHTML = '<button type="button" data-t="undo">↶ ย้อนกลับ</button><button type="button" data-t="clear">ล้างของตกแต่ง</button>';
+  box.querySelector('[data-t=undo]').onclick = () => getEditor()?.undo();
+  box.querySelector('[data-t=clear]').onclick = () => getEditor()?.clear();
+}
+
+export function drawQR(el, value) {
+  const q = window.qrcode(0, 'M'); q.addData(value); q.make();
+  el.innerHTML = q.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+}
+async function download(url, name) {
+  try {
+    const res = await fetch(url); if (!res.ok) throw new Error(res.status);
+    const u = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement('a'), { href: u, download: name }).click();
+    setTimeout(() => URL.revokeObjectURL(u), 5000);
+  } catch { window.open(url, '_blank', 'noopener'); }
+}
+function wireDownloads(root, item) {
+  root.querySelector('[data-dl=png]').onclick = () => download(item.pngUrl, `case-${item.id}.png`);
+  root.querySelector('[data-dl=gif]').onclick = () => download(item.gifUrl, `case-${item.id}.gif`);
+}
+function setupFanLinks() {
+  document.querySelectorAll('[data-fan]').forEach(a => {
+    a.textContent = `ไปที่ ${CONFIG.fanpageName}`;
+    if (fanUrl) a.href = fanUrl;
+    else { a.textContent += ' (ยังไม่ได้ใส่ลิงก์)'; a.classList.add('off'); }
+  });
+}
+
+/* ---------- ตัวอย่างเทมเพลต (แคชตามเนื้อหา) ---------- */
+const previews = new Map();
+export async function previewUrl(t, h = 260) {
+  const key = JSON.stringify([t.preset, t.bg, t.bgImage, t.overlay, t.stickers, h]);
+  if (!previews.has(key)) previews.set(key, render(t, null, t.stickers, h / layoutOf(t).height).then(c => c.toDataURL('image/png')));
+  return previews.get(key);
+}
+/** การ์ดเลือกแบบ */
+export function templateCards(box, list, onPick, selectedId) {
+  box.replaceChildren(...list.map(t => {
+    const b = document.createElement('button');
+    b.className = 'tcard' + (t.id === selectedId ? ' on' : '') + (layoutOf(t).width > layoutOf(t).height ? ' wide' : ''); b.type = 'button';
+    b.setAttribute('aria-pressed', t.id === selectedId);
+    const img = new Image(); img.alt = '';
+    previewUrl(t).then(u => img.src = u).catch(console.error);
+    const L = layoutOf(t), cap = document.createElement('span');
+    cap.innerHTML = `<b></b><small>${L.slots.length} ท่า · ${L.label.split(' ·')[0]}</small>`;
+    cap.querySelector('b').textContent = t.name || 'ไม่มีชื่อ';
+    b.append(img, cap); b.onclick = () => onPick(t);
+    return b;
+  }));
+}
+
+/* ================= หน้าบูธ ================= */
+async function kiosk() {
+  $('#kiosk').hidden = false;
+  $('#title').textContent = CONFIG.boothTitle;
+  $('#title').oncontextmenu = e => e.preventDefault();
+  $('#demo').hidden = !isDemo;
+  const video = $('#video'), dlg = $('#camDlg');
+  let stream, phase = 'idle', token = '', tpl, shots = [], bursts = [], result, run = 0, idleTimer, editor, remoteUid = '', draftPath = '';
+  let templates = [], library = [], deviceId = localStorage.getItem('cam') || '';
+  const builtin = await getBuiltinStickers();
+  const active = () => templates.filter(t => !t.hidden);
+  video.classList.toggle('mirror', CONFIG.mirrorPreview);
+
+  api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
+  api.watchStickers(list => { library = list; if (phase === 'decorate') showPalette(); });
+  api.watchSettings(s => { $('#cork').style.backgroundImage = s.boardImage ? `url("${s.boardImage}")` : ''; $('#cork').classList.toggle('custom', !!s.boardImage); });
+  api.watchPhotos(items => {
+    $('#board').replaceChildren(...items.map(it => {
+      const b = document.createElement('button');
+      b.className = 'pinned';
+      let h = 0; for (const ch of it.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+      b.style.setProperty('--r', `${(h % 90) / 10 - 4.5}deg`);
+      const img = new Image(); img.src = it.pngUrl; img.alt = 'แฟ้มผู้ต้องสงสัย';
+      b.append(img); b.onclick = e => { e.stopPropagation(); openItem(it); };
+      return b;
+    }));
+    $('#empty').hidden = items.length > 0;
+    $('#count').textContent = `${items.length}/${CONFIG.maxItems} แฟ้ม`;
+    // ขนาดรูปตามจำนวนจริง: รูปน้อย = รูปใหญ่ บอร์ดไม่ดูร้าง
+    const n = Math.max(items.length, 1), portrait = innerHeight > innerWidth;
+    let cols = Math.min(portrait ? 3 : 5, Math.max(portrait ? 1 : 2, Math.ceil(Math.sqrt(n * (portrait ? .7 : 1.7)))));
+    $('#board').style.gridTemplateColumns = `repeat(${cols},1fr)`;
+    $('#board').style.gridTemplateRows = `repeat(${Math.ceil(n / cols)},1fr)`;
+  });
+  function openItem(it) {
+    const d = $('#itemDlg');
+    d.querySelector('.big').src = it.pngUrl;
+    drawQR(d.querySelector('.qr'), viewUrl(it.id));
+    wireDownloads(d, it); d.showModal();
+  }
+
+  async function startCamera() {
+    if (stream?.active) return;
+    const want = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { ...want, deviceId: { exact: deviceId } } : want }); }
+    catch (e) { if (!deviceId) throw e; stream = await navigator.mediaDevices.getUserMedia({ video: want }); }
+    video.srcObject = stream; await video.play();
+    stream.getVideoTracks()[0].onended = () => { stream = null; };
+    const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const current = stream.getVideoTracks()[0].getSettings().deviceId;
+    $('#camSelect').replaceChildren(...cams.map((d, i) => new Option(d.label || `กล้อง ${i + 1}`, d.deviceId, false, d.deviceId === current)));
+  }
+  async function newToken() {
+    token = uid();
+    await api.setToken(token);
+    const u = `${base}?remote=${token}`;
+    drawQR($('#remoteQr'), u); $('#remoteQr').dataset.url = u;
+  }
+  const publishState = extra => api.setState({ status: phase === 'idle' ? 'idle' : 'busy', ...extra }).catch(console.error);
+
+  function ui(next, msg = '') {
+    phase = next; dlg.dataset.phase = next; $('#msg').textContent = msg;
+    $('#confirmBtn').disabled = next !== 'decorate';
+    bumpIdle();
+  }
+  // ไม่มีใครกดต่อ ให้ปิดเองและทิ้งรูป (ไม่เผยแพร่โดยไม่ได้ยืนยัน) และเตือนก่อน 15 วินาที
+  let deadline = 0;
+  function bumpIdle() {
+    clearTimeout(idleTimer);
+    const wait = { choose: 60, ready: 60, decorate: 180, done: 45, error: 60 }[phase];
+    deadline = wait ? Date.now() + wait * 1000 : 0;
+    if (wait) idleTimer = setTimeout(close, wait * 1000);
+    tickIdle();
+  }
+  function tickIdle() {
+    const left = deadline ? Math.ceil((deadline - Date.now()) / 1000) : 0, w = $('#idleWarn');
+    if (phase === 'done' && left > 0) { w.hidden = false; w.className = 'soft'; w.textContent = `หน้าจอนี้จะปิดเองใน ${left} วินาที`; }
+    else if (left > 0 && left <= 15) { w.hidden = false; w.className = ''; w.textContent = `ไม่มีการใช้งาน จะยกเลิกและลบรูปใน ${left} วินาที · แตะหน้าจอเพื่อใช้งานต่อ`; }
+    else w.hidden = true;
+  }
+  setInterval(tickIdle, 1000);
+  dlg.addEventListener('pointerdown', bumpIdle);
+
+  function showChooser() {
+    templateCards($('#chooser'), active(), t => pick(t));
+  }
+  async function open(templateId, requester = '') {
+    if (phase !== 'idle') return false;
+    remoteUid = requester;
+    dlg.showModal(); publishState({ requestUid: requester, lastSessionId: '', step: 'choose', draftUrl: '' });
+    startCamera().catch(() => {});
+    const t = templateId && active().find(x => x.id === templateId);
+    if (t) return pick(t);
+    ui('choose'); showChooser(); return false;
+  }
+  async function pick(t) {
+    tpl = t; const n = layoutOf(t).slots.length;
+    ui('opening', 'กำลังเปิดกล้อง...');
+    try { await startCamera(); }
+    catch (e) { ui('error', `เปิดกล้องไม่ได้ (${e.name}) ตรวจการอนุญาตและสายกล้อง`); return false; }
+    if (phase !== 'opening') return false;
+    $('#thumbs').replaceChildren(); ui('ready', `แบบ "${t.name}" ถ่าย ${n} ท่า จัดท่าให้พร้อมแล้วกดเริ่มถ่าย`);
+    publishState({ step: 'ready' });
+    return true;
+  }
+  async function shoot() {
+    if (!['ready', 'decorate'].includes(phase)) return;
+    const mine = ++run, n = layoutOf(tpl).slots.length; shots = []; bursts = []; result = null;
+    $('#thumbs').replaceChildren();
+    ui('shooting'); publishState({ step: 'shooting' });
+    for (let i = 0; i < n; i++) {
+      for (let c = CONFIG.countdown + (i === 0 ? 2 : 0); c > 0; c--) {
+        $('#count3').textContent = c; $('#msg').textContent = `ท่าที่ ${i + 1}/${n}`;
+        await sleep(1000); if (mine !== run) return;
+      }
+      $('#count3').textContent = '';
+      if (!stream?.active || !video.videoWidth) return ui('error', 'สัญญาณกล้องหลุด ตรวจสายแล้วลองใหม่');
+      shots.push(grabFrame(video));
+      $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go');
+      $('#flash').onanimationend = () => $('#flash').classList.remove('go');
+      const b = [];   // เฟรมต่อเนื่องสำหรับ GIF
+      for (let k = 0; k < 4; k++) { b.push(grabFrame(video, 640)); await sleep(150); }
+      bursts.push(b);
+      const th = new Image(); th.src = b[0].toDataURL('image/jpeg', .6); $('#thumbs').append(th);
+    }
+    if (mine !== run) return;
+    await decorate();
+  }
+  async function decorate() {
+    ui('decorate');
+    publishState({ step: 'review' });
+    editor = createEditor($('#editor'), tpl, tpl.stickers || [], bumpIdle);
+    const L = layoutOf(tpl);
+    const c = await render(tpl, shots, [], Math.min(1, 1100 / L.height), { withStickers: false });
+    editor.setBase(c.toDataURL('image/jpeg', .9));
+    showPalette();
+    if (remoteUid) {   // ส่งภาพร่างให้คนที่สั่งจากมือถือแต่งต่อได้
+      $('#msg').textContent = 'แต่งบนจอนี้ หรือบนมือถือที่สั่งถ่ายก็ได้';
+      try {
+        const small = await render(tpl, shots, [], Math.min(1, 900 / L.height), { withStickers: false });
+        const old = draftPath, d = await api.uploadDraft(token, await new Promise(r => small.toBlob(r, 'image/jpeg', .82)));
+        draftPath = d.path; api.deleteDraft(old);
+        if (phase === 'decorate') publishState({ step: 'review', draftUrl: d.url, templateId: tpl.id });
+        else { api.deleteDraft(draftPath); draftPath = ''; }
+      } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
+    }
+  }
+  function showPalette() { paletteButtons($('#palette'), [...library, ...builtin], src => editor?.add(src)); }
+  editTools($('#edTools'), () => editor);
+  /** รับเฉพาะสติกเกอร์ที่มีในคลังหรือในแบบ และตัวเลขอยู่ในช่วงที่ถูกต้อง */
+  function cleanStickers(list) {
+    if (!Array.isArray(list)) return null;
+    const ok = new Set([...library, ...builtin, ...(tpl?.stickers || [])].map(s => s.src));
+    const num = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
+    return list.slice(0, 40).filter(s => s && ok.has(s.src))
+      .map(s => ({ src: s.src, x: num(s.x, 0, 1, .5), y: num(s.y, 0, 1, .5), s: num(s.s, .03, 1.2, .2), r: num(s.r, -3600, 3600, 0) }));
+  }
+  async function confirmShot() {
+    if (phase !== 'decorate') return;
+    const mine = run, stickers = editor.stickers;
+    ui('processing', 'กำลังจัดแฟ้มคดี...');
+    try {
+      const png = await toBlob(await render(tpl, shots, stickers));
+      const gif = await makeGIF(tpl, bursts, stickers);
+      if (mine !== run) return;
+      result = { id: uid(), png, gif };
+    } catch (e) { console.error(e); return ui('decorate', 'ประมวลผลภาพไม่สำเร็จ ลองกดยืนยันอีกครั้ง'); }
+    ui('uploading', 'กำลังปักหลักฐานขึ้นบอร์ด...'); publishState({ step: 'uploading', draftUrl: '' });
+    let queued = false;
+    for (let attempt = 1; ; attempt++) {
+      try { await withTimeout(api.publish(result.id, result.png, result.gif), 45000); break; }
+      catch (e) {
+        console.error(e);
+        if (attempt >= 3 || !navigator.onLine) {
+          await outbox.enqueue(result); queued = true; refreshOutbox(); break;
+        }
+        $('#msg').textContent = `เน็ตมีปัญหา ลองใหม่ครั้งที่ ${attempt + 1}...`; await sleep(2000 * attempt);
+      }
+    }
+    api.deleteDraft(draftPath); draftPath = '';
+    drawQR($('#doneQr'), viewUrl(result.id));
+    URL.revokeObjectURL($('#doneImg').src); $('#doneImg').src = URL.createObjectURL(result.png);
+    $('#doneNote').textContent = queued ? 'เน็ตหลุด เก็บรูปไว้ในเครื่องแล้ว รูปจะขึ้นบอร์ดเองเมื่อเน็ตกลับ สแกนเก็บลิงก์ไว้ได้เลย' : '';
+    ui('done');
+    api.setState({ status: 'busy', step: 'done', lastSessionId: result.id }).catch(console.error);
+    if (!queued) api.prune().catch(e => console.error('FIFO จะลองใหม่รอบหน้า', e));
+  }
+  async function refreshOutbox() {
+    const n = (await outbox.pending()).length;
+    $('#outbox').hidden = !n; $('#outbox').textContent = `รอส่ง ${n} รูป`;
+  }
+  async function flushOutbox() {
+    if (!navigator.onLine) return;
+    const n = await outbox.flush((id, png, gif) => withTimeout(api.publish(id, png, gif), 45000));
+    if (n) api.prune().catch(console.error);
+    refreshOutbox();
+  }
+  async function close() {
+    if (['uploading', 'processing', 'idle'].includes(phase)) return;
+    const wasDone = phase === 'done';
+    run++; phase = 'idle'; dlg.dataset.phase = 'idle'; clearTimeout(idleTimer); $('#count3').textContent = '';
+    dlg.close(); result = null; shots = []; bursts = []; editor = null; remoteUid = '';
+    $('#doneNote').textContent = '';
+    api.deleteDraft(draftPath); draftPath = '';
+    try { await newToken(); } catch (e) { console.error(e); }
+    publishState(wasDone ? { draftUrl: '' } : { step: 'cancelled', draftUrl: '' });
+  }
+
+  $('#tapHint').onclick = () => open();
+  $('#startBtn').onclick = shoot;
+  const hasPhotos = () => phase === 'decorate' && shots.length > 0;
+  const sure = (title, yes) => hasPhotos() ? ask(title, 'รูปที่ถ่ายและของตกแต่งที่วางไว้จะหายทั้งหมด', yes) : Promise.resolve(true);
+  $('#retakeBtn').onclick = async () => { if (await sure('ถ่ายใหม่ทั้งหมด?', 'ใช่ ถ่ายใหม่')) shoot(); };
+  $('#confirmBtn').onclick = confirmShot;
+  $('#backBtn').onclick = async () => {
+    if (!await sure('เปลี่ยนแบบรูป?', 'ใช่ เปลี่ยนแบบ')) return;
+    ui('choose'); showChooser(); publishState({ step: 'choose' });
+  };
+  const safeClose = async () => { if (phase === 'done' || await sure('ยกเลิกรอบนี้?', 'ใช่ ยกเลิกและลบรูป')) close(); };
+  $('#cancelBtn').onclick = safeClose; $('#finishBtn').onclick = close;
+  dlg.addEventListener('cancel', e => { e.preventDefault(); safeClose(); });
+  // เมนูผู้ดูแล: กดค้างที่ชื่อบูธ 1 วินาที (หรือกดปุ่ม S)
+  let pressT, navT;
+  const showStaff = () => { $('header').classList.add('staff'); clearTimeout(navT); navT = setTimeout(() => $('header').classList.remove('staff'), 15000); };
+  $('#title').addEventListener('pointerdown', () => { pressT = setTimeout(showStaff, 1000); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#title').addEventListener(ev, () => clearTimeout(pressT)));
+  addEventListener('keydown', e => { if (e.key.toLowerCase() === 's' && phase === 'idle') showStaff(); });
+  $('#fullBtn').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  $('#gearBtn').onclick = () => $('#setDlg').showModal();
+  $('#camSelect').onchange = async e => {
+    deviceId = e.target.value; localStorage.setItem('cam', deviceId);
+    stream?.getTracks().forEach(t => t.stop()); stream = null; await startCamera().catch(console.error);
+  };
+
+  let started = false;
+  async function startBooth() {
+    if (started) return; started = true;
+    await newToken();
+    await api.setState({ status: 'idle', step: 'ready', requestUid: '', lastSessionId: '' });
+    api.onCommand(async cmd => {
+      if (cmd.token !== token) return;
+      const action = cmd.action || 'shoot';
+      if (action === 'shoot') {
+        if (phase !== 'idle') return;
+        const id = active().some(t => t.id === cmd.templateId) ? cmd.templateId : active()[0]?.id;
+        if (await open(id, cmd.uid) && phase === 'ready') shoot();
+        return;
+      }
+      if (!remoteUid || cmd.uid !== remoteUid || phase !== 'decorate' || !editor) return;  // สั่งได้เฉพาะคนที่เริ่มรอบนี้
+      const list = cleanStickers(cmd.stickers);
+      if (list) editor.stickers = list;
+      if (action === 'confirm') confirmShot();
+      else if (action === 'retake') shoot();
+    });
+    setInterval(() => publishState({}), 30000);
+    api.prune().catch(console.error);
+    refreshOutbox(); flushOutbox();
+    setInterval(flushOutbox, 20000);
+    addEventListener('online', flushOutbox);
+    startCamera().catch(() => {});
+    navigator.wakeLock?.request('screen').catch(() => {});
+  }
+  if (api.isBoothSignedIn()) await startBooth();
+  else {
+    const d = $('#loginDlg'); d.showModal(); d.addEventListener('cancel', e => e.preventDefault());
+    $('#loginForm').onsubmit = async e => {
+      e.preventDefault(); const f = new FormData(e.target);
+      try { await api.signInBooth(f.get('email'), f.get('password')); await startBooth(); d.close(); }
+      catch (err) { console.error(err); $('#loginErr').textContent = 'เข้าสู่ระบบหรือเริ่มบูธไม่สำเร็จ ตรวจบัญชีและ Security Rules'; started = false; }
+    };
+  }
+}
+
+/* ================= หน้ามือถือ (รีโมตชัตเตอร์ + แต่งสติกเกอร์) ================= */
+async function phone(token) {
+  $('#phone').hidden = false;
+  const btn = $('#shutter'), status = $('#pStatus');
+  let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, library = [], editor, draftKey = '', syncT;
+  const builtin = await getBuiltinStickers();
+  try { me = await api.phoneSignIn(); }
+  catch (e) { console.error(e); status.textContent = 'เชื่อมต่อไม่ได้ ตรวจเน็ตแล้วสแกนใหม่'; return; }
+  api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...builtin], src => editor.add(src)); });
+  api.watchTemplates(list => {
+    templates = list.filter(t => !t.hidden);
+    if (!templates.some(t => t.id === chosen)) chosen = templates[0]?.id;
+    drawCards();
+  });
+  function drawCards() {
+    $('#pChoose').hidden = $('#pShoot').hidden = sent || finished;
+    $('#pChosen').textContent = templates.find(t => t.id === chosen)?.name ? `· ${templates.find(t => t.id === chosen).name}` : '';
+    templateCards($('#pCards'), templates, t => { chosen = t.id; drawCards(); render_(); }, chosen);
+  }
+  const send = payload => api.sendCommand(token, payload).catch(e => { console.error(e); status.textContent = 'ส่งคำสั่งไม่สำเร็จ ตรวจเน็ตแล้วลองอีกครั้ง'; throw e; });
+  const STEP = { choose: 'บูธกำลังเตรียมกล้อง', ready: 'เตรียมตัว มองกล้องที่บูธ', shooting: 'กำลังถ่าย มองกล้องไว้!', review: 'แต่งสติกเกอร์ได้ที่นี่ หรือที่จอบูธ', uploading: 'กำลังปักขึ้นบอร์ด...' };
+
+  function showDecor() {
+    const t = templates.find(x => x.id === state.templateId) || templates.find(x => x.id === chosen);
+    const key = state.draftUrl;
+    if (!t || !key || key === draftKey) return;
+    draftKey = key; $('#pDecor').hidden = false;
+    editor = createEditor($('#pEditor'), t, t.stickers || [], list => {
+      clearTimeout(syncT); syncT = setTimeout(() => send({ action: 'sync', stickers: list }).catch(() => {}), 700);
+    });
+    editor.setBase(key);
+    paletteButtons($('#pPalette'), [...library, ...builtin], src => editor.add(src));
+    editTools($('#pTools'), () => editor);
+    $('#pConfirm').disabled = $('#pRetake').disabled = false;
+  }
+  function hideDecor() { $('#pDecor').hidden = true; editor = null; draftKey = ''; clearTimeout(syncT); }
+  $('#pConfirm').onclick = async () => {
+    clearTimeout(syncT); $('#pConfirm').disabled = $('#pRetake').disabled = true;
+    try { await send({ action: 'confirm', stickers: editor.stickers }); status.textContent = 'ส่งแล้ว กำลังปักขึ้นบอร์ด...'; }
+    catch { $('#pConfirm').disabled = $('#pRetake').disabled = false; }
+  };
+  $('#pRetake').onclick = async () => {
+    if (!await ask('ถ่ายใหม่ทั้งหมด?', 'รูปที่ถ่ายและของตกแต่งที่วางไว้จะหายทั้งหมด', 'ใช่ ถ่ายใหม่')) return;
+    $('#pConfirm').disabled = $('#pRetake').disabled = true;
+    try { await send({ action: 'retake' }); hideDecor(); } catch { $('#pConfirm').disabled = $('#pRetake').disabled = false; }
+  };
+
+  function render_() {
+    if (finished) return;
+    const online = state && Date.now() - state.updatedAt < 90000;
+    const mine = sent && state?.requestUid === me;
+    if (mine) { mineSeen = true; clearTimeout(timer); }
+    if (mine && state.step === 'done' && state.lastSessionId) { finished = true; hideDecor(); $('#pChoose').hidden = true; return showResult(state.lastSessionId); }
+    if (mineSeen && (!mine || state.step === 'cancelled')) { finished = true; hideDecor(); $('#pShoot').hidden = true; $('#pChoose').hidden = true; status.textContent = 'รอบนี้จบแล้ว สแกน QR ที่บูธใหม่เพื่อถ่ายอีกครั้ง'; return; }
+    if (mine && state.step === 'review' && state.draftUrl) showDecor();
+    if (mine && state.step !== 'review') hideDecor();
+    btn.disabled = !online || sent || state.status !== 'idle' || !chosen;
+    status.textContent = mine ? (STEP[state.step] || '') : sent ? 'ส่งคำสั่งแล้ว รอบูธตอบรับ...' : !online ? 'บูธยังไม่ออนไลน์' : state.status !== 'idle' ? 'มีคนใช้บูธอยู่ รอสักครู่' : 'เลือกแบบ ยืนหน้ากล้อง แล้วกดปุ่ม';
+  }
+  api.watchState(s => { state = s; render_(); });
+  setInterval(render_, 5000); render_();
+  btn.onclick = async () => {
+    sent = true; drawCards(); render_();
+    const fail = () => { if (mineSeen) return; sent = false; drawCards(); render_(); status.textContent = 'บูธไม่รับคำสั่ง QR อาจหมดอายุ ให้สแกนใหม่'; };
+    timer = setTimeout(fail, 12000);
+    try { await send({ action: 'shoot', templateId: chosen }); } catch { clearTimeout(timer); fail(); }
+  };
+  async function showResult(id) {
+    $('#pShoot').hidden = true; status.textContent = 'ปิดคดีแล้ว! โหลดรูปเก็บไว้ได้เลย';
+    await renderResult($('#pResult'), id);
+  }
+}
+
+/** แสดงผลลัพธ์ ถ้ายังไม่พร้อม (เช่นบูธรอเน็ต) จะลองใหม่ทุก 10 วินาที นานสุด 15 นาที */
+async function renderResult(box, id) {
+  box.hidden = false;
+  for (let i = 0; i < 90; i++) {
+    const item = await api.getPhoto(id).catch(() => null);
+    if (item) {
+      box.replaceChildren($('#resultTpl').content.cloneNode(true));
+      box.querySelector('.big').src = item.pngUrl;
+      box.querySelector('.anim').src = item.gifUrl;
+      wireDownloads(box, item); setupFanLinks(); return;
+    }
+    box.innerHTML = '<p class="wait">กำลังรอรูปขึ้นระบบ... ถ้าบูธเน็ตหลุด รูปจะมาเองเมื่อเน็ตกลับ เปิดหน้านี้ค้างไว้ได้</p>';
+    await sleep(10000);
+  }
+  box.innerHTML = '<p class="wait">ไม่พบแฟ้มนี้ อาจถูกลบเพราะหลุดจากรายการล่าสุดแล้ว</p>';
+}
+
+(async () => {
+  setupFanLinks();
+  await Promise.race([Promise.all(['600 40px "Playfair Display"', '400 40px "IBM Plex Sans Thai"', '600 40px "IBM Plex Sans Thai"'].map(f => document.fonts.load(f, 'Aก'))).catch(() => {}), sleep(3000)]);
+  try { api = await createBackend(); }
+  catch (e) { console.error(e); document.body.innerHTML = '<p style="padding:2rem;color:#fff">เชื่อมต่อระบบไม่ได้ ตรวจเน็ตและ config.js</p>'; return; }
+  if (params.has('admin')) return (await import('./admin.js')).admin(api);
+  if (params.has('remote')) return phone(params.get('remote'));
+  if (params.has('view')) {
+    $('#phone').hidden = false; $('#pShoot').hidden = true; $('#pChoose').hidden = true; $('#pStatus').textContent = 'แฟ้มคดีของคุณ';
+    return renderResult($('#pResult'), params.get('view'));
+  }
+  return kiosk();
+})();

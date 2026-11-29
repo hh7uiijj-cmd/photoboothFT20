@@ -1,0 +1,197 @@
+[
+{
+"src": "assets/stickers/stamp-top-secret.png",
+"name": "ตรา TOP SECRET",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-confidential.png",
+"name": "ตรา CONFIDENTIAL",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-classified.png",
+"name": "ตรา CLASSIFIED",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-case-closed.png",
+"name": "ตรา CASE CLOSED",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-evidence.png",
+"name": "ตรา EVIDENCE",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-wanted.png",
+"name": "ตรา WANTED",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-approved.png",
+"name": "ตรา APPROVED",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-suspect.png",
+"name": "ตรา SUSPECT",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-th-secret.png",
+"name": "ตรา ลับที่สุด",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-th-evidence.png",
+"name": "ตรา หลักฐาน",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/stamp-th-closed.png",
+"name": "ตรา ปิดคดี",
+"cat": "stamp"
+},
+{
+"src": "assets/stickers/tag-evidence.png",
+"name": "ป้ายหลักฐาน",
+"cat": "label"
+},
+{
+"src": "assets/stickers/label-case-file.png",
+"name": "ป้ายแฟ้มคดี",
+"cat": "label"
+},
+{
+"src": "assets/stickers/label-th-secret.png",
+"name": "ป้ายแฟ้มลับ",
+"cat": "label"
+},
+{
+"src": "assets/stickers/tag-suspect.png",
+"name": "ป้ายผู้ต้องสงสัย",
+"cat": "label"
+},
+{
+"src": "assets/stickers/tape-01.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-02.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-03.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-04.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-05.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-06.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-07.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-08.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-09.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-10.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-11.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-12.png",
+"name": "เทปกระดาษ",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-13.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-14.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-15.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-16.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-17.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-18.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/tape-19.png",
+"name": "เทปผ้า",
+"cat": "tape"
+},
+{
+"src": "assets/stickers/police-line-yellow.png",
+"name": "เทปกั้นที่เกิดเหตุ",
+"cat": "mark"
+},
+{
+"src": "assets/stickers/police-line-red.png",
+"name": "เทปกั้นแดงขาว",
+"cat": "mark"
+},
+{
+"src": "assets/stickers/handprint.png",
+"name": "รอยมือ",
+"cat": "mark"
+},
+{
+"src": "assets/stickers/footsteps.png",
+"name": "รอยเท้า",
+"cat": "mark"
+},
+{
+"src": "assets/stickers/footsteps-trail.png",
+"name": "รอยเท้า",
+"cat": "mark"
+}
+]

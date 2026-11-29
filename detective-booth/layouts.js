@@ -1,0 +1,41 @@
+// เลย์เอาต์มาตรฐาน (หน่วยพิกเซลของไฟล์จริง) แปลงเป็นสัดส่วนอัตโนมัติ
+const S26 = [600, 1800], P46 = [1200, 1800], L46 = [1800, 1200];
+const raw = {
+  A: { label: '2x6 · 3 ท่า', size: S26, slots: [[36, 36, 528, 396], [36, 456, 528, 396], [36, 876, 528, 396]] },
+  B: { label: '2x6 · 4 ท่า', size: S26, slots: [[36, 36, 528, 360], [36, 420, 528, 360], [36, 804, 528, 360], [36, 1188, 528, 360]] },
+  C: { label: '4x6 · 4 ท่า', size: P46, slots: [[50, 50, 535, 680], [615, 50, 535, 680], [50, 760, 535, 680], [615, 760, 535, 680]] },
+  D: { label: '4x6 · 1 ท่า', size: P46, slots: [[50, 50, 1100, 1420]] },
+  E: { label: '4x6 · 2 ท่า', size: P46, slots: [[50, 50, 1100, 690], [50, 770, 1100, 690]] },
+  F: { label: '6x4 · 1 ท่า', size: L46, slots: [[50, 50, 1700, 950]] },
+  G: { label: '6x4 · 2 ท่า', size: L46, slots: [[50, 240, 830, 623], [920, 240, 830, 623]] },
+  H: { label: '6x4 · 4 ท่า', size: L46, slots: [[50, 50, 830, 560], [50, 650, 547, 500], [627, 650, 546, 500], [1203, 650, 547, 500]] },
+  I: { label: '6x4 · 3 ท่า', size: L46, slots: [[50, 50, 830, 530], [50, 620, 830, 530], [920, 620, 830, 530]] },
+  J: { label: '6x4 · 3 ท่า', size: L46, slots: [[50, 50, 830, 530], [920, 50, 830, 530], [50, 620, 830, 530]] },
+  K: { label: '6x4 · 2 ท่า', size: L46, slots: [[50, 50, 830, 530], [50, 620, 830, 530]] }
+};
+export const PRESETS = Object.fromEntries(Object.entries(raw).map(([k, p]) => {
+  const [W, H] = p.size;
+  return [k, { key: k, label: p.label, width: W, height: H, slots: p.slots.map(([x, y, w, h]) => ({ x: x / W, y: y / H, w: w / W, h: h / H })) }];
+}));
+
+const st = n => `assets/stickers/${n}.png`, tx = n => `assets/textures/${n}.jpg`;
+// x,y = จุดกึ่งกลาง (สัดส่วนของกว้าง/สูง), s = ความกว้าง (สัดส่วนของความกว้างไฟล์), r = องศา
+// photoBorder = ขอบกระดาษอัดรูปพร้อมเงา
+export const DEFAULT_TEMPLATES = [
+  { id: 'case-strip', name: 'แฟ้มลับ 3 ท่า', preset: 'A', bg: '#c9a46a', bgImage: tx('manila'), photoBorder: true, order: 1,
+    stickers: [{ src: st('tape-08'), x: .2, y: .03, s: .38, r: -24 }, { src: st('tape-09'), x: .82, y: .27, s: .34, r: 30 }, { src: st('tape-10'), x: .18, y: .5, s: .34, r: -28 },
+      { src: st('stamp-top-secret'), x: .5, y: .79, s: .88, r: -6 }, { src: st('label-case-file'), x: .5, y: .91, s: .78, r: 2 }] },
+  { id: 'night-strip', name: 'สายสืบยามค่ำ', preset: 'B', bg: '#2a1d16', bgImage: tx('wood-dark'), photoBorder: true, order: 2,
+    stickers: [{ src: st('tape-15'), x: .5, y: .015, s: .5, r: 2 }, { src: st('stamp-classified'), x: .5, y: .9, s: .86, r: -5 }, { src: st('police-line-yellow'), x: .5, y: .955, s: 1.1, r: -4 }] },
+  { id: 'evidence-grid', name: 'บอร์ดหลักฐาน', preset: 'C', bg: '#a0703f', bgImage: tx('cork'), photoBorder: true, order: 3,
+    stickers: [{ src: st('tape-11'), x: .27, y: .03, s: .2, r: -6 }, { src: st('tape-12'), x: .74, y: .03, s: .2, r: 5 }, { src: st('tape-13'), x: .27, y: .42, s: .18, r: 4 }, { src: st('tape-14'), x: .74, y: .42, s: .18, r: -5 },
+      { src: st('tag-evidence'), x: .26, y: .9, s: .34, r: -4 }, { src: st('stamp-evidence'), x: .7, y: .9, s: .44, r: 6 }] },
+  { id: 'suspect', name: 'ผู้ต้องสงสัย', preset: 'D', bg: '#e8e2d4', bgImage: tx('white-paper'), photoBorder: false, order: 4,
+    stickers: [{ src: st('stamp-wanted'), x: .3, y: .91, s: .44, r: -3 }, { src: st('tag-suspect'), x: .74, y: .9, s: .36, r: 5 }, { src: st('stamp-suspect'), x: .78, y: .1, s: .3, r: 12 }] },
+  { id: 'two-clues', name: 'หลักฐานคู่', preset: 'G', bg: '#c9a46a', bgImage: tx('manila'), photoBorder: true, order: 5,
+    stickers: [{ src: st('tape-05'), x: .25, y: .2, s: .16, r: -4 }, { src: st('tape-06'), x: .74, y: .2, s: .16, r: 5 },
+      { src: st('stamp-th-secret'), x: .3, y: .86, s: .22, r: -7 }, { src: st('label-th-secret'), x: .7, y: .87, s: .24, r: 3 }, { src: st('stamp-confidential'), x: .74, y: .09, s: .22, r: 6 }] },
+  { id: 'case-wide', name: 'คดีแนวนอน', preset: 'I', bg: '#a0703f', bgImage: tx('cork'), photoBorder: true, order: 6,
+    stickers: [{ src: st('tape-16'), x: .25, y: .05, s: .14, r: -5 }, { src: st('tape-17'), x: .25, y: .52, s: .14, r: 4 }, { src: st('tape-18'), x: .73, y: .52, s: .14, r: -3 },
+      { src: st('stamp-th-closed'), x: .72, y: .2, s: .26, r: -9 }, { src: st('tag-suspect'), x: .84, y: .36, s: .16, r: 8 }, { src: st('handprint'), x: .58, y: .32, s: .1, r: 20 }] }
+];

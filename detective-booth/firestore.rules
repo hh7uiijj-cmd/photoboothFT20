@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // เปลี่ยน booth@example.com เป็นอีเมลบัญชีบูธ (ตัวพิมพ์เล็ก) ใช้บัญชีเดียวกันเข้าหน้าหลังบ้าน
+    function isBooth() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.email == 'booth@example.com';
+    }
+    match /photos/{id} {
+      allow read: if true;
+      allow write: if isBooth();
+    }
+    // ดีไซน์ที่แก้จากหลังบ้าน
+    match /templates/{id} {
+      allow read: if true;
+      allow write: if isBooth();
+    }
+    match /stickers/{id} {
+      allow read: if true;
+      allow write: if isBooth();
+    }
+    match /settings/main {
+      allow read: if true;
+      allow write: if isBooth();
+    }
+    match /booth/state {
+      allow read: if true;
+      allow write: if isBooth();
+    }
+    match /boothSecret/main {
+      allow read, write: if isBooth();
+    }
+    match /commands/main {
+      allow read: if isBooth();
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['token', 'uid', 'at', 'templateId', 'action', 'stickers'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time
+        && request.resource.data.get('action', 'shoot') in ['shoot', 'sync', 'confirm', 'retake']
+        && (!('templateId' in request.resource.data)
+            || (request.resource.data.templateId is string && request.resource.data.templateId.size() < 80))
+        && (!('stickers' in request.resource.data)
+            || (request.resource.data.stickers is list && request.resource.data.stickers.size() <= 40))
+        && request.resource.data.token == get(/databases/$(database)/documents/boothSecret/main).data.token;
+    }
+  }
+}

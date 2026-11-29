@@ -1,0 +1,97 @@
+import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
+import { PRESETS } from './layouts.js';
+
+const cache = new Map();
+export function loadImage(src) {
+  if (!src) return Promise.resolve(null);
+  if (!cache.has(src)) cache.set(src, new Promise((ok, no) => {
+    const i = new Image(); if (/^https?:/.test(src)) i.crossOrigin = 'anonymous';
+    i.onload = () => ok(i); i.onerror = () => { cache.delete(src); no(new Error('โหลดรูปไม่ได้: ' + src.slice(0, 80))); }; i.src = src;
+  }));
+  return cache.get(src);
+}
+export const layoutOf = t => PRESETS[t.preset] || PRESETS.A;
+const newCanvas = (w, h) => Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) });
+
+/** จับเฟรมเต็มจากวิดีโอ ย่อให้ด้านยาวไม่เกิน max */
+export function grabFrame(video, max = 1600) {
+  const s = Math.min(1, max / Math.max(video.videoWidth, video.videoHeight));
+  const c = newCanvas(video.videoWidth * s, video.videoHeight * s);
+  c.getContext('2d').drawImage(video, 0, 0, c.width, c.height);
+  return c;
+}
+function cover(g, img, x, y, w, h) {
+  const iw = img.width || img.naturalWidth, ih = img.height || img.naturalHeight, s = Math.max(w / iw, h / ih);
+  const sw = w / s, sh = h / s;
+  g.drawImage(img, (iw - sw) / 2, (ih - sh) / 2, sw, sh, x, y, w, h);
+}
+
+/**
+ * วาดเทมเพลต: พื้นหลัง > รูปในช่อง > กรอบ PNG > สติกเกอร์
+ * photos: canvas ตามลำดับช่อง หรือ null = ช่องว่างตัวอย่าง
+ */
+export async function render(t, photos, stickers = t.stickers || [], scale = 1, { withStickers = true } = {}) {
+  const L = layoutOf(t), W = L.width * scale, H = L.height * scale, c = newCanvas(W, H), g = c.getContext('2d');
+  const [bgImg, overlay, stImgs, paper] = await Promise.all([
+    loadImage(t.bgImage).catch(() => null), loadImage(t.overlay).catch(() => null),
+    Promise.all((withStickers ? stickers : []).map(s => loadImage(s.src).catch(() => null))),
+    t.photoBorder ? loadImage('assets/textures/photo-paper.jpg').catch(() => null) : null
+  ]);
+  g.fillStyle = t.bg || '#efe6d2'; g.fillRect(0, 0, W, H);
+  if (bgImg) cover(g, bgImg, 0, 0, W, H);
+  L.slots.forEach((s, i) => {
+    const x = s.x * W, y = s.y * H, w = s.w * W, h = s.h * H, p = photos?.[i];
+    if (t.photoBorder) {   // ขอบกระดาษอัดรูปจากภาพถ่ายกระดาษจริง + เงา
+      const b = Math.min(w, h) * .045;
+      g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = b * 1.6; g.shadowOffsetY = b * .5;
+      g.fillStyle = '#f1ede4'; g.fillRect(x - b, y - b, w + b * 2, h + b * 2); g.restore();
+      if (paper) cover(g, paper, x - b, y - b, w + b * 2, h + b * 2);
+    }
+    if (p) cover(g, p, x, y, w, h);
+    else {
+      g.fillStyle = 'rgba(60,48,38,.55)'; g.fillRect(x, y, w, h);
+      g.fillStyle = 'rgba(245,236,220,.9)'; g.font = `${Math.min(w, h) * .35}px "Playfair Display",Georgia,serif`;
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x + w / 2, y + h / 2);
+    }
+  });
+  if (overlay) g.drawImage(overlay, 0, 0, W, H);
+  stickers.forEach((s, i) => {
+    const img = stImgs[i]; if (!img) return;
+    const w = s.s * W, h = w * img.naturalHeight / img.naturalWidth;
+    g.save(); g.translate(s.x * W, s.y * H); g.rotate((s.r || 0) * Math.PI / 180);
+    g.drawImage(img, -w / 2, -h / 2, w, h); g.restore();
+  });
+  return c;
+}
+
+export const toBlob = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('สร้างไฟล์ภาพไม่สำเร็จ')), 'image/png'));
+
+/** GIF แบบภาพเคลื่อนไหวสั้น: ทุกช่องเล่นเฟรมต่อเนื่องของท่านั้นแบบเดินหน้า-ถอยหลัง */
+export async function makeGIF(t, bursts, stickers) {
+  const L = layoutOf(t), scale = 720 / Math.max(L.width, L.height);
+  const n = Math.min(...bursts.map(b => b.length));
+  const order = n > 2 ? [...Array(n).keys(), ...[...Array(n - 2).keys()].map(i => n - 2 - i)] : [...Array(n).keys()];
+  const gif = GIFEncoder();
+  for (const k of order) {
+    const c = await render(t, bursts.map(b => b[k]), stickers, scale);
+    const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
+    const palette = quantize(data, 256);
+    gif.writeFrame(applyPalette(data, palette), width, height, { palette, delay: 140, repeat: 0 });
+    await new Promise(r => setTimeout(r));
+  }
+  gif.finish();
+  return new Blob([gif.bytes()], { type: 'image/gif' });
+}
+
+/** ไฟล์แม่แบบตำแหน่งช่อง สำหรับนำไปออกแบบกรอบใน Canva */
+export function guidePNG(t) {
+  const L = layoutOf(t), c = newCanvas(L.width, L.height), g = c.getContext('2d');
+  g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, L.width, L.height);
+  L.slots.forEach((s, i) => {
+    const x = s.x * L.width, y = s.y * L.height, w = s.w * L.width, h = s.h * L.height;
+    g.fillStyle = '#ff2fa0'; g.fillRect(x, y, w, h);
+    g.fillStyle = '#fff'; g.font = `700 ${Math.min(w, h) * .12}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(`ช่อง ${i + 1} (${Math.round(w)}x${Math.round(h)})`, x + w / 2, y + h / 2);
+  });
+  return toBlob(c);
+}

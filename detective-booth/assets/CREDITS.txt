@@ -1,0 +1,9 @@
+ภาพพื้นผิวและของตกแต่ง (assets/textures, assets/stickers)
+- ภาพถ่ายต้นฉบับจาก ambientCG (ambientcg.com) สัญญาอนุญาต CC0 1.0 (สาธารณสมบัติ ไม่ต้องให้เครดิต)
+  Cork004, Wood009, Wood013, Paper002/003/004/006, Cardboard002, Tape001/002/004/005/006,
+  Fingerprints001/004, Footsteps001/003 (ดึงจากสำเนาบน GitHub: github.com/zuujis-cc0)
+- ตรายางและป้ายพิมพ์ดีด: ทำจากฟอนต์ด้านล่าง ผสมพื้นผิว CC0 ข้างต้นให้หมึกดูซีดจริง
+
+ฟอนต์ (assets/fonts) สัญญาอนุญาต SIL Open Font License 1.1
+- IBM Plex Sans Thai, Playfair Display, Courier Prime
+- ตรายางและป้ายในภาพทำด้วย Stardos Stencil, Special Elite และ Kanit (OFL) ตอนสร้างไฟล์
