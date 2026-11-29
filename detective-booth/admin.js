@@ -3,6 +3,7 @@ import { render, layoutOf, guidePNG } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
 import { templateCards, paletteButtons, editTools } from './app.js';
+import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
 const MAX_MB = 5;
@@ -40,7 +41,7 @@ export async function admin(api) {
     library = list;
     $('#aStickers').replaceChildren(...list.map(s => {
       const d = document.createElement('div'); d.className = 'lib';
-      const img = new Image(); img.src = s.src; img.alt = s.name || '';
+      const img = new Image(); setImg(img, s.src); img.alt = s.name || '';
       const del = document.createElement('button'); del.textContent = 'ลบ';
       del.onclick = () => confirm('ลบสติกเกอร์นี้? (แบบที่วางสติกเกอร์นี้ไว้แล้วจะไม่แสดงตัวนี้)') && busy(del, () => api.deleteSticker(s));
       d.append(img, del); return d;
@@ -48,7 +49,7 @@ export async function admin(api) {
     $('#aNoStickers').hidden = list.length > 0;
   });
   api.watchSettings(s => {
-    $('#aBoard').style.backgroundImage = s.boardImage ? `url("${s.boardImage}")` : '';
+    resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
   });
   $('#aStickerFile').onchange = async e => {

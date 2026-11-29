@@ -1,4 +1,5 @@
 import { layoutOf } from './compose.js';
+import { setImg } from './assets.js';
 
 /**
  * ตัวแต่งสติกเกอร์ (ใช้ทั้งจอบูธ มือถือ และหลังบ้าน)
@@ -36,7 +37,7 @@ export function createEditor(root, template, stickers, onChange = () => {}) {
     items.forEach((s, i) => {
       const d = document.createElement('div');
       d.className = 'stk' + (i === sel ? ' sel' : ''); d.dataset.i = i;
-      const img = new Image(); img.src = s.src; img.draggable = false; img.alt = '';
+      const img = new Image(); setImg(img, s.src); img.draggable = false; img.alt = '';
       img.onerror = () => d.classList.add('broken');
       d.append(img);
       if (i === sel) {

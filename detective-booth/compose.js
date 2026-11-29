@@ -1,9 +1,11 @@
 import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
 import { PRESETS } from './layouts.js';
+import { resolveSrc } from './assets.js';
 
 const cache = new Map();
 export function loadImage(src) {
   if (!src) return Promise.resolve(null);
+  if (src.startsWith('asset:')) return resolveSrc(src).then(loadImage);
   if (!cache.has(src)) cache.set(src, new Promise((ok, no) => {
     const i = new Image(); if (/^https?:/.test(src)) i.crossOrigin = 'anonymous';
     i.onload = () => ok(i); i.onerror = () => { cache.delete(src); no(new Error('โหลดรูปไม่ได้: ' + src.slice(0, 80))); }; i.src = src;

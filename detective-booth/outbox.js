@@ -19,7 +19,7 @@ export function flush(publish) {
     let n = 0;
     try {
       for (const it of await pending()) {
-        try { await publish(it.id, it.png, it.gif); } catch (e) { console.warn('ยังส่งไม่ได้', e); break; }
+        try { await publish(it.id, it.png, it.gif, it.thumb); } catch (e) { console.warn('ยังส่งไม่ได้', e); break; }
         await done(it.id); n++;
       }
     } finally { flushing = null; }
