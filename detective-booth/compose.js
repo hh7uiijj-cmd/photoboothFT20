@@ -56,7 +56,14 @@ export async function render(t, photos, stickers = t.stickers || [], scale = 1, 
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x + w / 2, y + h / 2);
     }
   });
-  if (overlay) g.drawImage(overlay, 0, 0, W, H);
+  if (overlay) {
+    if (t.punch === false) g.drawImage(overlay, 0, 0, W, H);
+    else {   // เจาะช่องรูปให้อัตโนมัติ: ไม่ว่าไฟล์กรอบจะโปร่งใสหรือไม่ รูปถ่ายก็ไม่ถูกบัง
+      const o = newCanvas(W, H), og = o.getContext('2d'); og.drawImage(overlay, 0, 0, W, H);
+      L.slots.forEach(s => { const b = t.photoBorder ? Math.min(s.w * W, s.h * H) * .045 : 0; og.clearRect(s.x * W - b, s.y * H - b, s.w * W + b * 2, s.h * H + b * 2); });
+      g.drawImage(o, 0, 0);
+    }
+  }
   stickers.forEach((s, i) => {
     const img = stImgs[i]; if (!img) return;
     const w = s.s * W, h = w * img.naturalHeight / img.naturalWidth;
@@ -87,13 +94,9 @@ export async function makeGIF(t, bursts, stickers) {
 
 /** ไฟล์แม่แบบตำแหน่งช่อง สำหรับนำไปออกแบบกรอบใน Canva */
 export function guidePNG(t) {
+  // ช่องถ่ายรูปโปร่งใส (เจาะรู) พื้นที่เหลือเป็นสีเทาให้ออกแบบกรอบทับ
   const L = layoutOf(t), c = newCanvas(L.width, L.height), g = c.getContext('2d');
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, L.width, L.height);
-  L.slots.forEach((s, i) => {
-    const x = s.x * L.width, y = s.y * L.height, w = s.w * L.width, h = s.h * L.height;
-    g.fillStyle = '#ff2fa0'; g.fillRect(x, y, w, h);
-    g.fillStyle = '#fff'; g.font = `700 ${Math.min(w, h) * .12}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(`ช่อง ${i + 1} (${Math.round(w)}x${Math.round(h)})`, x + w / 2, y + h / 2);
-  });
+  L.slots.forEach(s => g.clearRect(Math.round(s.x * L.width), Math.round(s.y * L.height), Math.round(s.w * L.width), Math.round(s.h * L.height)));
   return toBlob(c);
 }
