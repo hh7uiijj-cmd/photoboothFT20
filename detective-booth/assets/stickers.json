@@ -1,5 +1,10 @@
 [
 {
+"src": "assets/themes/mm3/logo.png",
+"name": "โลโก้ Mission : Mind",
+"cat": "mark"
+},
+{
 "src": "assets/stickers/stamp-top-secret.png",
 "name": "ตรา TOP SECRET",
 "cat": "stamp"

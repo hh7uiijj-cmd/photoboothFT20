@@ -2,6 +2,7 @@ import { CONFIG } from './config.js';
 import { createBackend, isDemo, uid, getBuiltinStickers } from './backend.js';
 import { grabFrame, render, makeGIF, toBlob, layoutOf } from './compose.js';
 import { createEditor } from './editor.js';
+import { loadThemes, themeOf, applyTheme, logoSrc } from './themes.js';
 import * as outbox from './outbox.js';
 import { setImg, resolveSrc } from './assets.js';
 
@@ -49,6 +50,23 @@ export function paletteButtons(box, list, onPick) {
     b.onclick = () => { cur = c; show(); }; return b;
   }));
   box.replaceChildren(tabs, grid); show();
+}
+let themeLogos = [];
+loadThemes().then(d => { themeLogos = d.themes.map(t => ({ src: logoSrc(t) })); });
+/** ปุ่มเลือกสีกรอบ (เฉพาะแบบ Mission : Mind) */
+export async function themeButtons(box, tpl, getEditor, onPick) {
+  const d = await loadThemes();
+  box.hidden = !tpl?.themed || !d.themes.length; if (box.hidden) return;
+  const mark = () => { const cur = themeOf(getEditor()?.stickers, d)?.id; box.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === cur)); };
+  const row = document.createElement('div'); row.className = 'swatches';
+  row.append(...d.themes.map(th => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.id = th.id; b.title = th.name; b.ariaLabel = 'สีกรอบ ' + th.name;
+    const img = new Image(); img.src = `${th.dir}/swatch.jpg`; img.alt = ''; b.append(img);
+    b.onclick = () => { const e = getEditor(); if (!e) return; e.stickers = applyTheme(e.stickers, th, d, tpl.preset); mark(); onPick?.(e.stickers); };
+    return b;
+  }));
+  const h = document.createElement('h3'); h.textContent = 'สีกรอบ';
+  box.replaceChildren(h, row); mark(); box._mark = mark;
 }
 /** ปุ่มย้อนกลับ/ล้าง ใต้ตัวแต่ง */
 export function editTools(box, getEditor) {
@@ -240,31 +258,41 @@ async function kiosk() {
     if (mine !== run) return;
     await decorate();
   }
+  let baseTheme = '';
   async function decorate() {
     ui('decorate');
     publishState({ step: 'review' });
-    editor = createEditor($('#editor'), tpl, tpl.stickers || [], bumpIdle);
-    const L = layoutOf(tpl);
-    const c = await render(tpl, shots, [], Math.min(1, 1100 / L.height), { withStickers: false });
-    editor.setBase(c.toDataURL('image/jpeg', .9));
+    editor = createEditor($('#editor'), tpl, tpl.stickers || [], () => { bumpIdle(); rebase(); });
+    baseTheme = null; await rebase();
     showPalette();
-    if (remoteUid) {   // ส่งภาพร่างให้คนที่สั่งจากมือถือแต่งต่อได้
-      $('#msg').textContent = 'แต่งบนจอนี้ หรือบนมือถือที่สั่งถ่ายก็ได้';
-      try {
-        const small = await render(tpl, shots, [], Math.min(1, 900 / L.height), { withStickers: false });
-        const old = draftPath, d = await api.uploadDraft(token, await new Promise(r => small.toBlob(r, 'image/jpeg', .82)));
-        draftPath = d.path; if (old && old !== d.path) api.deleteDraft(old);
-        if (phase === 'decorate') publishState({ step: 'review', draftUrl: d.url, templateId: tpl.id });
-        else { api.deleteDraft(draftPath); draftPath = ''; }
-      } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
-    }
+    themeButtons($('#themes'), tpl, () => editor, () => rebase());
+    if (remoteUid) $('#msg').textContent = 'แต่งบนจอนี้ หรือบนมือถือที่สั่งถ่ายก็ได้';
+  }
+  /** วาดพื้น+รูปใหม่เมื่อสีกรอบเปลี่ยน แล้วส่งภาพร่างให้มือถือ */
+  async function rebase() {
+    if (!editor || phase !== 'decorate') return;
+    const st = editor.stickers, key = tpl.themed ? (themeOf(st, await loadThemes())?.id || '') : '';
+    $('#themes')._mark?.();
+    if (key === baseTheme) return; baseTheme = key;
+    const L = layoutOf(tpl), mine = run;
+    const c = await render(tpl, shots, st, Math.min(1, 1100 / L.height), { withStickers: false });
+    if (mine !== run || !editor) return;
+    editor.setBase(c.toDataURL('image/jpeg', .9));
+    if (!remoteUid) return;
+    try {   // ส่งภาพร่างให้คนที่สั่งจากมือถือแต่งต่อได้
+      const small = await render(tpl, shots, st, Math.min(1, 900 / L.height), { withStickers: false });
+      const old = draftPath, d = await api.uploadDraft(token, await new Promise(r => small.toBlob(r, 'image/jpeg', .82)));
+      draftPath = d.path; if (old && old !== d.path) api.deleteDraft(old);
+      if (phase === 'decorate') publishState({ step: 'review', draftUrl: d.url, templateId: tpl.id });
+      else { api.deleteDraft(draftPath); draftPath = ''; }
+    } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
   }
   function showPalette() { paletteButtons($('#palette'), [...library, ...shown(builtin, hidden)], src => editor?.add(src)); }
   editTools($('#edTools'), () => editor);
   /** รับเฉพาะสติกเกอร์ที่มีในคลังหรือในแบบ และตัวเลขอยู่ในช่วงที่ถูกต้อง */
   function cleanStickers(list) {
     if (!Array.isArray(list)) return null;
-    const ok = new Set([...library, ...builtin, ...(tpl?.stickers || [])].map(s => s.src));
+    const ok = new Set([...library, ...builtin, ...(tpl?.stickers || []), ...themeLogos].map(s => s.src));
     const num = (v, a, b, d) => Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d;
     return list.slice(0, 40).filter(s => s && ok.has(s.src))
       .map(s => ({ src: s.src, x: num(s.x, 0, 1, .5), y: num(s.y, 0, 1, .5), s: num(s.s, .03, 1.2, .2), r: num(s.r, -3600, 3600, 0) }));
@@ -355,7 +383,7 @@ async function kiosk() {
       }
       if (!remoteUid || cmd.uid !== remoteUid || phase !== 'decorate' || !editor) return;  // สั่งได้เฉพาะคนที่เริ่มรอบนี้
       const list = cleanStickers(cmd.stickers);
-      if (list) editor.stickers = list;
+      if (list) { editor.stickers = list; rebase(); }
       if (action === 'confirm') confirmShot();
       else if (action === 'retake') shoot();
     });
@@ -407,6 +435,9 @@ async function phone(token) {
     const t = templates.find(x => x.id === state.templateId) || templates.find(x => x.id === chosen);
     const key = state.draftUrl;
     if (!t || !key || key === draftKey) return;
+    if (editor && !$('#pDecor').hidden) {   // ภาพร่างใหม่ของรอบเดิม (เช่น เปลี่ยนสีกรอบ) เปลี่ยนแค่พื้น
+      draftKey = key; api.draftSrc(token, key).then(u => { if (draftKey === key) editor?.setBase(u); }).catch(console.error); return;
+    }
     draftKey = key; $('#pDecor').hidden = false;
     editor = createEditor($('#pEditor'), t, t.stickers || [], list => {
       clearTimeout(syncT); syncT = setTimeout(() => send({ action: 'sync', stickers: list }).catch(() => {}), 700);
@@ -414,6 +445,7 @@ async function phone(token) {
     api.draftSrc(token, key).then(u => { if (draftKey === key) editor?.setBase(u); }).catch(e => { console.error(e); status.textContent = 'โหลดภาพร่างไม่ได้ แต่งที่จอบูธแทนได้'; });
     paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src));
     editTools($('#pTools'), () => editor);
+    themeButtons($('#pThemes'), t, () => editor, list => send({ action: 'sync', stickers: list }).catch(() => {}));
     $('#pConfirm').disabled = $('#pRetake').disabled = false;
   }
   function hideDecor() { $('#pDecor').hidden = true; editor = null; draftKey = ''; clearTimeout(syncT); }
