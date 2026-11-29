@@ -119,6 +119,8 @@ export function createEditor(root, template, stickers, onChange = () => {}) {
       sel = items.length - 1; draw(); changed();
     },
     undo() { if (!hist.length) return false; items = JSON.parse(hist.pop()); last = JSON.stringify(items); sel = -1; draw(); onChange(items.map(s => ({ ...s }))); return true; },
+    /** เพิ่มหลายชิ้นพร้อมกัน (สูตรสำเร็จ) */
+    addMany(list) { if (!list?.length) return; items.push(...list.map(s => ({ ...s }))); sel = -1; draw(); changed(); },
     /** ลบชิ้นที่เลือกอยู่ ถ้าไม่มีที่เลือกให้ลบชิ้นล่าสุด */
     removeSelected() { if (!items.length) return false; remove(sel >= 0 ? sel : items.length - 1); return true; },
     clear() { if (!items.length) return; items = []; sel = -1; draw(); changed(); },

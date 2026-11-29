@@ -149,6 +149,18 @@
     <div id="aStickers" class="libgrid"></div>
   </section>
   <section class="panel">
+    <div class="row"><h2>หมวดสติกเกอร์</h2></div>
+    <p class="hint">หมวดคือแท็บในหน้าแต่งรูป เพิ่มหมวดเองได้ แล้วเลือกหมวดให้สติกเกอร์แต่ละชิ้นจากช่องเลือกใต้รูป หมวดที่ไม่มีสติกเกอร์จะไม่โชว์</p>
+    <div id="aCats" class="cats"></div>
+    <form id="aCatForm" class="catform"><input id="aCatName" maxlength="20" placeholder="ชื่อหมวดใหม่ เช่น โลโก้งาน"><button id="aCatAdd" class="primary">+ เพิ่มหมวด</button></form>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>สูตรสำเร็จ</h2><button id="aNewRecipe" class="primary">+ สร้างสูตรใหม่</button></div>
+    <p class="hint">ชุดสติกเกอร์ที่จัดไว้แล้ว ลูกค้าแตะครั้งเดียวได้ทั้งชุด (อยู่แท็บแรก "สูตรสำเร็จ" ในหน้าแต่งรูป) ตำแหน่งเป็นสัดส่วนของรูป จัดบนแบบที่หน้าตาคล้ายกันจะออกมาตรงที่สุด</p>
+    <p id="aNoRecipes" class="hint">ยังไม่มีสูตร</p>
+    <div id="aRecipes" class="libgrid"></div>
+  </section>
+  <section class="panel">
     <div class="row"><h2>สติกเกอร์สำเร็จรูป</h2></div>
     <p class="hint">กด "ซ่อน" เพื่อไม่ให้ตัวนั้นโผล่ในหน้าแต่งรูป (กด "แสดง" เพื่อเอากลับ) แบบที่วางตัวนี้ไว้แล้วยังแสดงตามเดิม</p>
     <div id="aBuiltin" class="libgrid"></div>
@@ -163,6 +175,19 @@
     <div id="aBoard"></div>
   </section>
 </main>
+
+<dialog id="recDlg">
+  <h2 id="rTitle"></h2>
+  <div class="tplgrid">
+    <div><div id="rEditor"></div><div id="rTools" class="edtools"></div></div>
+    <div class="fields">
+      <label>ชื่อสูตร<input id="rName" maxlength="30" placeholder="เช่น ชุดคดีลับ"></label>
+      <label>จัดบนแบบ<select id="rPreset"></select></label>
+      <div id="rPalette"></div>
+      <div class="actions"><button type="button" id="rCancel" class="quiet">ยกเลิก</button><button type="button" id="rSave" class="primary">บันทึกสูตร</button></div>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="tplDlg">
   <form id="tplForm">

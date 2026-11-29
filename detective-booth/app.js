@@ -24,30 +24,45 @@ export function ask(title, text, yes) {
     d.oncancel = e => { e.preventDefault(); done(false); };
   });
 }
-const CATS = [['stamp', 'ตรายาง'], ['label', 'ป้าย'], ['tape', 'เทปกาว'], ['mark', 'รอย/เทปกั้น'], ['mine', 'ของฉัน']];
-/** คลังของตกแต่งแบบแบ่งหมวด (แท็บ) */
+/** หมวดตั้งต้น (แอดมินเพิ่มหมวดเอง ย้ายหมวด และทำสูตรสำเร็จได้ เก็บใน settings) */
+export const BASE_CATS = [{ id: 'stamp', name: 'ตรายาง' }, { id: 'label', name: 'ป้าย' }, { id: 'tape', name: 'เทปกาว' }, { id: 'mark', name: 'รอย/เทปกั้น' }, { id: 'mine', name: 'ของฉัน' }];
+let stickerCfg = { cats: [], map: {}, recipes: [] };
+export function setStickerConfig(s = {}) { stickerCfg = { cats: s.stickerCatList || [], map: s.stickerCats || {}, recipes: s.recipes || [] }; }
+export const allCats = () => [...BASE_CATS, ...stickerCfg.cats.filter(c => !BASE_CATS.some(b => b.id === c.id))];
+export const catOf = s => stickerCfg.map[s.src] || s.cat || 'mine';
 /** สติกเกอร์สำเร็จรูปที่แอดมินไม่ได้ซ่อนไว้ */
 export const shown = (builtin, hidden = []) => builtin.filter(b => !hidden.includes(b.src));
 
-export function paletteButtons(box, list, onPick) {
-  const items = list.map(s => ({ ...s, cat: s.cat || 'mine' }));
-  const cats = CATS.filter(([c]) => items.some(s => s.cat === c));
-  let cur = box.dataset.cat && cats.some(([c]) => c === box.dataset.cat) ? box.dataset.cat : cats[0]?.[0];
+/** คลังของตกแต่งแบบแบ่งหมวด (แท็บ) + แท็บสูตรสำเร็จ (แตะครั้งเดียวได้ทั้งชุด) */
+export function paletteButtons(box, list, onPick, onRecipe) {
+  const items = list.map(s => ({ ...s, cat: catOf(s) }));
+  const recipes = onRecipe ? stickerCfg.recipes.filter(r => r.stickers?.length) : [];
+  const cats = [...(recipes.length ? [{ id: '_recipe', name: 'สูตรสำเร็จ' }] : []), ...allCats().filter(c => items.some(s => s.cat === c.id))];
+  let cur = box.dataset.cat && cats.some(c => c.id === box.dataset.cat) ? box.dataset.cat : cats[0]?.id;
   box.classList.add('palbox');
   const tabs = document.createElement('div'); tabs.className = 'paltabs'; tabs.setAttribute('role', 'tablist');
   const grid = document.createElement('div'); grid.className = 'palette';
   function show() {
-    box.dataset.cat = cur; grid.classList.toggle('wide', cur !== 'tape' && cur !== 'mine');
+    box.dataset.cat = cur; grid.classList.toggle('wide', !['tape', 'mine', '_recipe'].includes(cur)); grid.classList.toggle('recipes', cur === '_recipe');
     tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.c === cur));
+    if (cur === '_recipe') {
+      grid.replaceChildren(...recipes.map(r => {
+        const b = document.createElement('button'); b.type = 'button'; b.title = r.name || '';
+        const img = new Image(); img.alt = ''; previewUrl({ preset: r.preset || 'C', bg: '#e9e4da', stickers: r.stickers }, 160).then(u => img.src = u).catch(() => {});
+        const cap = document.createElement('span'); cap.textContent = r.name || 'สูตร';
+        b.append(img, cap); b.onclick = () => onRecipe(r.stickers); return b;
+      }));
+      return;
+    }
     grid.replaceChildren(...items.filter(s => s.cat === cur).map(s => {
       const b = document.createElement('button'); b.type = 'button'; b.title = s.name || '';
       const img = new Image(); setImg(img, s.src); img.alt = s.name || 'ของตกแต่ง'; img.loading = 'lazy';
       b.append(img); b.onclick = () => onPick(s.src); return b;
     }));
   }
-  tabs.append(...cats.map(([c, label]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.dataset.c = c; b.textContent = label;
-    b.onclick = () => { cur = c; show(); }; return b;
+  tabs.append(...cats.map(c => {
+    const b = document.createElement('button'); b.type = 'button'; b.role = 'tab'; b.dataset.c = c.id; b.textContent = c.name;
+    b.onclick = () => { cur = c.id; show(); }; return b;
   }));
   box.replaceChildren(tabs, grid); show();
 }
@@ -160,6 +175,7 @@ async function kiosk() {
   api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
   api.watchStickers(list => { library = list; if (phase === 'decorate') showPalette(); });
   api.watchSettings(async s => {
+    setStickerConfig(s);
     hidden = s.hiddenStickers || []; if (phase === 'decorate') showPalette();
     const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
     $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
@@ -311,7 +327,7 @@ async function kiosk() {
       else { api.deleteDraft(draftPath); draftPath = ''; }
     } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
   }
-  function showPalette() { paletteButtons($('#palette'), [...library, ...shown(builtin, hidden)], src => editor?.add(src)); }
+  function showPalette() { paletteButtons($('#palette'), [...library, ...shown(builtin, hidden)], src => editor?.add(src), list => editor?.addMany(list)); }
   editTools($('#edTools'), () => editor);
   /** รับเฉพาะสติกเกอร์ที่มีในคลังหรือในแบบ และตัวเลขอยู่ในช่วงที่ถูกต้อง */
   function cleanStickers(list) {
@@ -440,8 +456,8 @@ async function phone(token) {
   let hidden = [];
   try { me = await api.phoneSignIn(); }
   catch (e) { console.error(e); status.textContent = 'เชื่อมต่อไม่ได้ ตรวจเน็ตแล้วสแกนใหม่'; return; }
-  api.watchSettings(v => { hidden = v.hiddenStickers || []; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); });
-  api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); });
+  api.watchSettings(v => { setStickerConfig(v); hidden = v.hiddenStickers || []; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); });
+  api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); });
   api.watchTemplates(list => {
     templates = list.filter(t => !t.hidden);
     if (!templates.some(t => t.id === chosen)) chosen = templates[0]?.id;
@@ -474,7 +490,7 @@ async function phone(token) {
       clearTimeout(syncT); syncT = setTimeout(() => send({ action: 'sync', stickers: list }).catch(() => {}), 700);
     });
     api.draftSrc(token, key).then(u => { if (draftKey === key) editor?.setBase(u); }).catch(e => { console.error(e); status.textContent = 'โหลดภาพร่างไม่ได้ แต่งที่จอบูธแทนได้'; });
-    paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src));
+    paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list));
     editTools($('#pTools'), () => editor);
     themeButtons($('#pThemes'), t, () => editor, list => send({ action: 'sync', stickers: list }).catch(() => {}));
     $('#pConfirm').disabled = $('#pRetake').disabled = false;
