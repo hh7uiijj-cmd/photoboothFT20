@@ -87,13 +87,9 @@ export async function makeGIF(t, bursts, stickers) {
 
 /** ไฟล์แม่แบบตำแหน่งช่อง สำหรับนำไปออกแบบกรอบใน Canva */
 export function guidePNG(t) {
+  // ช่องถ่ายรูปโปร่งใส (เจาะรู) พื้นที่เหลือเป็นสีเทาให้ออกแบบกรอบทับ
   const L = layoutOf(t), c = newCanvas(L.width, L.height), g = c.getContext('2d');
   g.fillStyle = '#d9d9d9'; g.fillRect(0, 0, L.width, L.height);
-  L.slots.forEach((s, i) => {
-    const x = s.x * L.width, y = s.y * L.height, w = s.w * L.width, h = s.h * L.height;
-    g.fillStyle = '#ff2fa0'; g.fillRect(x, y, w, h);
-    g.fillStyle = '#fff'; g.font = `700 ${Math.min(w, h) * .12}px sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(`ช่อง ${i + 1} (${Math.round(w)}x${Math.round(h)})`, x + w / 2, y + h / 2);
-  });
+  L.slots.forEach(s => g.clearRect(Math.round(s.x * L.width), Math.round(s.y * L.height), Math.round(s.w * L.width), Math.round(s.h * L.height)));
   return toBlob(c);
 }
