@@ -15,5 +15,5 @@ export const CONFIG = {
   maxItems: 15,                // FIFO
   shots: 4,                    // จำนวนช็อตต่อ 1 รอบ
   countdown: 3,                // วินาทีต่อช็อต
-  mirrorPreview: true          // กลับซ้ายขวาเฉพาะภาพตัวอย่าง (ไฟล์ที่ได้ไม่กลับด้าน)
+  mirrorPreview: true          // แสดงกล้องแบบกระจก และรูปที่ได้ออกมาตรงกับที่เห็นบนจอ
 };

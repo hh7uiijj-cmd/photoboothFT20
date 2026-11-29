@@ -359,3 +359,23 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .palette{grid-auto-rows:max-content;align-content:start}
 .palette.recipes button img{position:static;inset:auto;transform:none}
 .catchip{padding:.3rem .35rem}.catchip span{padding-left:.2rem}.catchip button:disabled{opacity:.3}
+
+/* ถ่ายคู่กับคน (photoboothism) */
+#personLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:.92}
+#personLayer[hidden]{display:none}
+#personSec{display:none}
+#camDlg[data-phase=person] #personSec{display:block}
+#personSec h2{text-align:center;margin-bottom:.8rem}
+#camDlg[data-phase=person] [data-s="1"]{color:var(--text);background:var(--accent-soft)}
+#camDlg[data-phase=person] [data-s="1"] b{background:var(--accent);color:#fff}
+#camDlg[data-phase=person] :is(#backBtn,#cancelBtn){display:inline-block}
+.tcard.person img{object-fit:contain;background:linear-gradient(#f3efe7,#e6dfd2);border-radius:10px}
+.tcard.person img.none{visibility:hidden}
+#pPersonBox{margin-top:1rem}#pPersonBox h2{margin-bottom:.5rem}
+
+.person-row{background:var(--surface);border-radius:14px;padding:.8rem;display:grid;gap:.6rem;margin-bottom:.7rem}
+.person-row .row b{font-size:1.05rem}.person-row .row span{display:flex;gap:.3rem;flex-wrap:wrap}.person-row .row button{min-height:34px;padding:.2em .8em;font-size:.85rem}
+.poses{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:.6rem}
+.pose{background:#fff;border:1px solid var(--line);border-radius:12px;padding:.5rem;display:grid;gap:.4rem}
+.pose-prev{width:100%;height:auto;border-radius:8px}
+.pose-ctl{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}.pose-ctl>*{font-size:.85rem;min-height:34px}.pose-ctl input[type=range]{flex:1 1 90px}

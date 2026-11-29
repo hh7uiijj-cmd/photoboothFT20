@@ -1,6 +1,6 @@
 import { CONFIG } from './config.js';
 import { createBackend, isDemo, uid, getBuiltinStickers } from './backend.js';
-import { grabFrame, render, makeGIF, toBlob, layoutOf } from './compose.js';
+import { grabFrame, render, makeGIF, toBlob, layoutOf, drawPerson } from './compose.js';
 import { createEditor } from './editor.js';
 import { loadThemes, themeOf, applyTheme, logoSrc } from './themes.js';
 import * as outbox from './outbox.js';
@@ -144,6 +144,18 @@ export async function colorCards(box, t, onPick, selectedId) {
     b.append(img, cap); b.onclick = () => onPick(v, th); return b;
   }));
 }
+/** การ์ดเลือก "ถ่ายคู่กับ" (photoboothism) */
+export const readyPeople = s => (s?.people || []).filter(p => p.poses?.some(x => x?.src));
+export function personCards(box, people, onPick, selectedId = '') {
+  const card = (id, name, src) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tcard person' + (id === selectedId ? ' on' : '');
+    b.setAttribute('aria-pressed', id === selectedId);
+    const img = new Image(); img.alt = ''; if (src) setImg(img, src); else img.classList.add('none');
+    const cap = document.createElement('span'); cap.innerHTML = '<b></b>'; cap.querySelector('b').textContent = name;
+    b.append(img, cap); b.onclick = () => onPick(id); return b;
+  };
+  box.replaceChildren(card('', 'ถ่ายเอง ไม่มีคนร่วม', ''), ...people.map(p => card(p.id, p.name, p.poses.find(x => x?.src).src)));
+}
 /** ใส่สีให้แบบ (จากสติกเกอร์ที่ส่งมา หรือสีตั้งต้น) */
 async function withTheme(t, stickers) {
   if (!t?.themed) return t;
@@ -176,14 +188,15 @@ async function kiosk() {
   let stream, phase = 'idle', token = '', tpl, shots = [], bursts = [], result, run = 0, idleTimer, editor, remoteUid = '', draftPath = '';
   let templates = [], library = [], deviceId = localStorage.getItem('cam') || '';
   const builtin = await getBuiltinStickers();
-  let hidden = [];
+  let hidden = [], people = [], person = null;
   const active = () => templates.filter(t => !t.hidden);
+  const layer = $('#personLayer');   // ไม่กลับด้าน: คนบนจอ = คนในรูป
   video.classList.toggle('mirror', CONFIG.mirrorPreview);
 
   api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
   api.watchStickers(list => { library = list; if (phase === 'decorate') showPalette(); });
   api.watchSettings(async s => {
-    setStickerConfig(s);
+    setStickerConfig(s); people = readyPeople(s);
     hidden = s.hiddenStickers || []; if (phase === 'decorate') showPalette();
     const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
     $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
@@ -242,7 +255,7 @@ async function kiosk() {
   let deadline = 0;
   function bumpIdle() {
     clearTimeout(idleTimer);
-    const wait = { choose: 60, color: 60, ready: 60, decorate: 180, done: 45, error: 60 }[phase];
+    const wait = { choose: 60, color: 60, person: 60, ready: 60, decorate: 180, done: 45, error: 60 }[phase];
     deadline = wait ? Date.now() + wait * 1000 : 0;
     if (wait) idleTimer = setTimeout(close, wait * 1000);
     tickIdle();
@@ -264,8 +277,10 @@ async function kiosk() {
     remoteUid = requester;
     dlg.showModal(); publishState({ requestUid: requester, lastSessionId: '', step: 'choose', draftUrl: '' });
     startCamera().catch(() => {});
-    const t = templateId && active().find(x => x.id === templateId);
-    if (t) return pick(t.themed ? await withTheme(t, stickers) : t);
+    person = null;
+    const [tid, pid] = String(templateId || '').split('~');
+    const t = tid && active().find(x => x.id === tid);
+    if (t) { person = pid !== undefined ? (people.find(p => p.id === pid) || false) : null; return pick(t.themed ? await withTheme(t, stickers) : t); }
     ui('choose'); showChooser(); return false;
   }
   async function pick(t) {
@@ -274,36 +289,53 @@ async function kiosk() {
       colorCards($('#colorCards'), t, v => pick({ ...v, colored: true }));
       return false;
     }
+    if (person === null && people.length) {   // ขั้นเลือกคนถ่ายคู่ (photoboothism)
+      tpl = t; ui('person', 'เลือกคนที่อยากถ่ายคู่ ภาพจะซ้อนบนกล้องให้จัดท่าตาม');
+      personCards($('#personCards'), people, id => { person = people.find(p => p.id === id) || false; pick(t); });
+      return false;
+    }
     tpl = t; const n = layoutOf(t).slots.length;
     ui('opening', 'กำลังเปิดกล้อง...');
     try { await startCamera(); }
     catch (e) { ui('error', `เปิดกล้องไม่ได้ (${e.name}) ตรวจการอนุญาตและสายกล้อง`); return false; }
     if (phase !== 'opening') return false;
     $('#thumbs').replaceChildren(); ui('ready', `แบบ "${t.name}" ถ่าย ${n} ท่า จัดท่าให้พร้อมแล้วกดเริ่มถ่าย`);
+    showPose(0);
     publishState({ step: 'ready' });
     return true;
   }
+  const poseFor = i => { const l = person ? person.poses.filter(x => x?.src) : []; return l.length ? l[i % l.length] : null; };
+  const slotAspect = i => { const L = layoutOf(tpl), sl = L.slots[i] || L.slots[0]; return (sl.w * L.width) / (sl.h * L.height); };
+  async function showPose(i) {   // ภาพคนซ้อนบนกล้อง ตำแหน่งเดียวกับในรูปจริง
+    const p = poseFor(i);
+    layer.hidden = !p; if (!p || !video.videoWidth) return;
+    layer.width = video.videoWidth; layer.height = video.videoHeight;
+    await drawPerson(layer, p, slotAspect(i), { clear: true });
+  }
+  async function snap(max, i) { const c = grabFrame(video, max, CONFIG.mirrorPreview); const p = poseFor(i); if (p) await drawPerson(c, p, slotAspect(i)); return c; }
   async function shoot() {
     if (!['ready', 'decorate'].includes(phase)) return;
     const mine = ++run, n = layoutOf(tpl).slots.length; shots = []; bursts = []; result = null;
     $('#thumbs').replaceChildren();
     ui('shooting'); publishState({ step: 'shooting' });
     for (let i = 0; i < n; i++) {
+      showPose(i);
       for (let c = CONFIG.countdown + (i === 0 ? 2 : 0); c > 0; c--) {
         $('#count3').textContent = c; $('#msg').textContent = `ท่าที่ ${i + 1}/${n}`;
         await sleep(1000); if (mine !== run) return;
       }
       $('#count3').textContent = '';
       if (!stream?.active || !video.videoWidth) return ui('error', 'สัญญาณกล้องหลุด ตรวจสายแล้วลองใหม่');
-      shots.push(grabFrame(video));
+      shots.push(await snap(1600, i));
       $('#flash').classList.remove('go'); void $('#flash').offsetWidth; $('#flash').classList.add('go');
       $('#flash').onanimationend = () => $('#flash').classList.remove('go');
       const b = [];   // เฟรมต่อเนื่องสำหรับ GIF
-      for (let k = 0; k < 4; k++) { b.push(grabFrame(video, 640)); await sleep(150); }
+      for (let k = 0; k < 4; k++) { b.push(await snap(640, i)); await sleep(150); }
       bursts.push(b);
       const th = new Image(); th.src = b[0].toDataURL('image/jpeg', .6); $('#thumbs').append(th);
     }
     if (mine !== run) return;
+    layer.hidden = true;
     await decorate();
   }
   let baseTheme = '';
@@ -382,7 +414,7 @@ async function kiosk() {
     if (['uploading', 'processing', 'idle'].includes(phase)) return;
     const wasDone = phase === 'done';
     run++; phase = 'idle'; dlg.dataset.phase = 'idle'; clearTimeout(idleTimer); $('#count3').textContent = '';
-    dlg.close(); result = null; shots = []; bursts = []; editor = null; remoteUid = '';
+    dlg.close(); result = null; shots = []; bursts = []; editor = null; remoteUid = ''; person = null; layer.hidden = true;
     $('#doneNote').textContent = '';
     api.deleteDraft(draftPath); draftPath = '';
     try { await newToken(); } catch (e) { console.error(e); }
@@ -397,6 +429,7 @@ async function kiosk() {
   $('#confirmBtn').onclick = confirmShot;
   $('#backBtn').onclick = async () => {
     if (!await sure('เปลี่ยนแบบรูป?', 'ใช่ เปลี่ยนแบบ')) return;
+    person = null; layer.hidden = true;
     ui('choose'); showChooser(); publishState({ step: 'choose' });
   };
   const safeClose = async () => { if (phase === 'done' || await sure('ยกเลิกรอบนี้?', 'ใช่ ยกเลิกและลบรูป')) close(); };
@@ -425,7 +458,8 @@ async function kiosk() {
       const action = cmd.action || 'shoot';
       if (action === 'shoot') {
         if (phase !== 'idle') return;
-        const id = active().some(t => t.id === cmd.templateId) ? cmd.templateId : active()[0]?.id;
+        const [tid, pid] = String(cmd.templateId || '').split('~');
+        const id = (active().some(t => t.id === tid) ? tid : active()[0]?.id) + (pid !== undefined ? '~' + pid : '');
         if (await open(id, cmd.uid, cmd.stickers) && phase === 'ready') shoot();
         return;
       }
@@ -459,12 +493,12 @@ async function kiosk() {
 async function phone(token) {
   $('#phone').hidden = false;
   const btn = $('#shutter'), status = $('#pStatus');
-  let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, chosenTheme, library = [], editor, draftKey = '', syncT;
+  let me, state, sent = false, mineSeen = false, finished = false, timer, templates = [], chosen, chosenTheme, people = [], chosenPerson = '', library = [], editor, draftKey = '', syncT;
   const builtin = await getBuiltinStickers();
   let hidden = [];
   try { me = await api.phoneSignIn(); }
   catch (e) { console.error(e); status.textContent = 'เชื่อมต่อไม่ได้ ตรวจเน็ตแล้วสแกนใหม่'; return; }
-  api.watchSettings(v => { setStickerConfig(v); hidden = v.hiddenStickers || []; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); });
+  api.watchSettings(v => { setStickerConfig(v); people = readyPeople(v); if (!editor) drawCards(); hidden = v.hiddenStickers || []; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); });
   api.watchStickers(l => { library = l; if (editor) paletteButtons($('#pPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); });
   api.watchTemplates(list => {
     templates = list.filter(t => !t.hidden);
@@ -477,7 +511,10 @@ async function phone(token) {
     templateCards($('#pCards'), templates, t => { chosen = t.id; drawCards(); render_(); }, chosen);
     const t = templates.find(x => x.id === chosen), box = $('#pColorBox');
     box.hidden = !t?.themed || sent || finished;
-    $('#pShootNo').textContent = box.hidden ? '2' : '3';
+    const pb = $('#pPersonBox'); pb.hidden = !people.length || sent || finished;
+    $('#pPersonNo').textContent = box.hidden ? '2' : '3';
+    $('#pShootNo').textContent = 2 + !box.hidden + !pb.hidden;
+    if (!pb.hidden) { if (!people.some(p => p.id === chosenPerson)) chosenPerson = ''; personCards($('#pPeople'), people, id => { chosenPerson = id; drawCards(); }, chosenPerson); }
     if (!box.hidden) loadThemes().then(d => {
       if (!d.themes.some(x => x.id === chosenTheme)) chosenTheme = d.default;
       colorCards($('#pColors'), t, (v, th) => { chosenTheme = th.id; drawCards(); }, chosenTheme);
@@ -535,7 +572,8 @@ async function phone(token) {
     timer = setTimeout(fail, 12000);
     const t = templates.find(x => x.id === chosen), d = await loadThemes(), th = d.themes.find(x => x.id === chosenTheme);
     const extra = t?.themed && th ? { stickers: applyTheme(t.stickers || [], th, d, t.preset) } : {};
-    try { await send({ action: 'shoot', templateId: chosen, ...extra }); } catch { clearTimeout(timer); fail(); }
+    const tid = people.length ? `${chosen}~${chosenPerson}` : chosen;
+    try { await send({ action: 'shoot', templateId: tid, ...extra }); } catch { clearTimeout(timer); fail(); }
   };
   async function showResult(id) {
     $('#pShoot').hidden = true; status.textContent = 'ปิดคดีแล้ว! โหลดรูปเก็บไว้ได้เลย';

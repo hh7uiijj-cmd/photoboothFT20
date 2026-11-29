@@ -43,12 +43,17 @@
     <h2>เลือกแบบรูป</h2>
     <div id="chooser" class="cards"></div>
   </section>
+  <section id="personSec">
+    <h2>ถ่ายคู่กับใคร?</h2>
+    <div id="personCards" class="cards"></div>
+  </section>
   <section id="colorSec">
     <h2>เลือกสีกรอบ</h2>
     <div id="colorCards" class="cards"></div>
   </section>
   <div class="view">
     <video id="video" autoplay muted playsinline></video>
+    <canvas id="personLayer" hidden></canvas>
     <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>เสร็จแล้ว!</h2><p>สแกนด้วยกล้องมือถือ รับไฟล์ได้ทันที</p><div class="qr2"><figure><div id="doneQrPng" class="qr"></div><figcaption>รูปภาพ <b>PNG</b></figcaption></figure><figure><div id="doneQrGif" class="qr"></div><figcaption>ภาพเคลื่อนไหว <b>GIF</b></figcaption></figure></div><p id="doneNote"></p></div></div>
     <div id="count3"></div>
     <div id="flash"></div>
@@ -117,7 +122,8 @@
     <header class="phead"><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1>บูธถ่ายรูปนักสืบ</h1></header>
     <p id="pStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
     <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div>
-      <div id="pColorBox" hidden><h2>2. เลือกสีกรอบ</h2><div id="pColors" class="cards strip"></div></div></section>
+      <div id="pColorBox" hidden><h2>2. เลือกสีกรอบ</h2><div id="pColors" class="cards strip"></div></div>
+      <div id="pPersonBox" hidden><h2><span id="pPersonNo">3</span>. ถ่ายคู่กับใคร</h2><div id="pPeople" class="cards strip"></div></div></section>
     <section id="pShoot"><h2><span id="pShootNo">2</span>. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
     <section id="pDecor" hidden>
       <div id="pEditor"></div>
@@ -147,6 +153,13 @@
     <p class="hint">แนะนำ PNG พื้นหลังโปร่งใส ไม่เกิน 5 MB · ของตกแต่งตั้งต้น (ตรายาง เทปกาว ป้าย รอยมือ รอยเท้า) ทำจากภาพถ่ายจริง CC0 ใช้ได้ทุกแบบอยู่แล้ว</p>
     <p id="aNoStickers" class="hint">ยังไม่มีสติกเกอร์ที่อัปเอง</p>
     <div id="aStickers" class="libgrid"></div>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>ถ่ายคู่กับอาจารย์ (Photoboothism)</h2></div>
+    <p class="hint">เพิ่มคน แล้วอัปรูป PNG พื้นหลังโปร่งใสคนละ 3 ท่า ลูกค้าเลือกคนก่อนถ่าย ภาพจะซ้อนบนกล้องให้จัดท่าตาม ท่าที่ 1, 2, 3 ใช้กับรูปช่องที่ 1, 2, 3 (ช่องที่ 4 วนกลับไปท่าที่ 1) ตำแหน่งบนจอกล้องตรงกับในรูปจริง ถ้ายังไม่มีรูปสักท่า คนนั้นจะไม่โชว์ให้ลูกค้าเลือก</p>
+    <p id="aNoPeople" class="hint">ยังไม่มีรายชื่อ</p>
+    <div id="aPeople"></div>
+    <form id="aPersonForm" class="catform"><input id="aPersonName" maxlength="30" placeholder="ชื่อ เช่น อ.ศุภมิตร"><button id="aPersonAdd" class="primary">+ เพิ่มคน</button></form>
   </section>
   <section class="panel">
     <div class="row"><h2>หมวดสติกเกอร์</h2></div>
