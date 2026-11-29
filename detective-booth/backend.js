@@ -18,30 +18,60 @@ export function mergeTemplates(stored) {
 
 export async function createBackend() { return isDemo ? demoBackend() : firebaseBackend(); }
 
-/* ---------- Firebase ---------- */
+/* ---------- Firebase (แพ็กเกจฟรี Spark: เก็บไฟล์ใน Firestore แบบหั่นเป็นชิ้น ไม่ใช้ Cloud Storage) ---------- */
+const CHUNK = 1000 * 1000;   // เอกสาร Firestore ละไม่เกิน 1 MiB
 async function firebaseBackend() {
   const url = m => `https://www.gstatic.com/firebasejs/${V}/firebase-${m}.js`;
-  const [A, au, fs, st] = await Promise.all(['app', 'auth', 'firestore', 'storage'].map(m => import(url(m))));
+  const [A, au, fs] = await Promise.all(['app', 'auth', 'firestore'].map(m => import(url(m))));
   const app = A.initializeApp(CONFIG.firebase);
-  const auth = au.getAuth(app), db = fs.getFirestore(app), storage = st.getStorage(app);
+  const auth = au.getAuth(app), db = fs.getFirestore(app);
   await auth.authStateReady();
   const stateRef = fs.doc(db, 'booth', 'state');
   const secretRef = fs.doc(db, 'boothSecret', 'main');
   const cmdRef = fs.doc(db, 'commands', 'main');
   const settingsRef = fs.doc(db, 'settings', 'main');
   const photos = fs.collection(db, 'photos'), templates = fs.collection(db, 'templates'), stickers = fs.collection(db, 'stickers');
+  const assets = fs.collection(db, 'assets');
+  const bytes = u8 => fs.Bytes.fromUint8Array(u8);
+  const urlOf = (data, type) => URL.createObjectURL(new Blob([data.toUint8Array()], { type }));
 
-  async function withUrls(id, d) {
-    const [pngUrl, gifUrl] = await Promise.all([d.pngPath, d.gifPath].map(p => st.getDownloadURL(st.ref(storage, p))));
-    return { id, createdAt: d.createdAt?.toMillis?.() ?? Date.now(), pngUrl, gifUrl };
+  /** เขียนไฟล์เป็นชิ้น ๆ ใน subcollection "chunks" คืนจำนวนชิ้น */
+  async function putChunks(parent, prefix, blob) {
+    const u8 = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(u8.length / CHUNK));
+    await Promise.all(Array.from({ length: n }, (_, i) =>
+      fs.setDoc(fs.doc(parent, 'chunks', `${prefix}${i}`), { d: bytes(u8.subarray(i * CHUNK, (i + 1) * CHUNK)) })));
+    return n;
   }
-  async function delFile(p) {
-    try { await st.deleteObject(st.ref(storage, p)); } catch (e) { if (e.code !== 'storage/object-not-found') throw e; }
+  async function getChunks(parent, prefix, n, type) {
+    const parts = await Promise.all(Array.from({ length: n }, async (_, i) => {
+      const s = await fs.getDoc(fs.doc(parent, 'chunks', `${prefix}${i}`));
+      if (!s.exists()) throw new Error('ไฟล์ไม่ครบ');
+      return s.data().d.toUint8Array();
+    }));
+    return URL.createObjectURL(new Blob(parts, { type }));
+  }
+  async function dropChunks(parent) {
+    const snap = await fs.getDocs(fs.collection(parent, 'chunks'));
+    await Promise.all(snap.docs.map(d => fs.deleteDoc(d.ref)));
+  }
+
+  const full = new Map();   // แคชไฟล์เต็มที่โหลดแล้ว
+  function item(id, d) {
+    const ref = fs.doc(photos, id);
+    const load = () => {
+      if (!full.has(id)) full.set(id, Promise.all([getChunks(ref, 'png', d.pngN, 'image/png'), getChunks(ref, 'gif', d.gifN, 'image/gif')])
+        .then(([pngUrl, gifUrl]) => ({ pngUrl, gifUrl })).catch(e => { full.delete(id); throw e; }));
+      return full.get(id);
+    };
+    return { id, createdAt: d.createdAt?.toMillis?.() ?? Date.now(), thumbUrl: d.thumb ? urlOf(d.thumb, 'image/jpeg') : '', load };
   }
   async function removeItem(id, d) {
-    await fs.updateDoc(fs.doc(photos, id), { status: 'deleting' });
-    for (const p of [d.pngPath, d.gifPath]) await delFile(p);
-    await fs.deleteDoc(fs.doc(photos, id));   // ลบ metadata หลังลบไฟล์ครบแล้วเท่านั้น
+    const ref = fs.doc(photos, id);
+    if (d.status !== 'deleting') await fs.updateDoc(ref, { status: 'deleting' });
+    await dropChunks(ref);
+    await fs.deleteDoc(ref);   // ลบข้อมูลหลักหลังลบไฟล์ครบแล้วเท่านั้น
+    const f = full.get(id); full.delete(id);
+    f?.then(u => Object.values(u).forEach(x => URL.revokeObjectURL(x))).catch(() => {});
   }
   let pruning = Promise.resolve();
   async function doPrune() {
@@ -57,19 +87,24 @@ async function firebaseBackend() {
   }
   const live = (ref, map, cb) => fs.onSnapshot(ref, s => cb(map(s)), console.error);
 
+  // ไฟล์ที่อัปจากหลังบ้าน (กรอบ พื้นหลัง สติกเกอร์) อ้างอิงด้วย "asset:<id>"
+  const { setAssetFetcher, compressImage } = await import('./assets.js');
+  setAssetFetcher(async id => {
+    const ref = fs.doc(assets, id), s = await fs.getDoc(ref);
+    if (!s.exists()) throw new Error('ไม่พบไฟล์');
+    return getChunks(ref, 'p', s.data().n, s.data().type);
+  });
+
   return {
     isBoothSignedIn: () => !!auth.currentUser && !auth.currentUser.isAnonymous,
     signInBooth: (email, pw) => au.signInWithEmailAndPassword(auth, email, pw),
     prune() { pruning = pruning.catch(() => {}).then(doPrune); return pruning; },
-    async publish(id, png, gif) {
+    async publish(id, png, gif, thumb) {
       const ref = fs.doc(photos, id);
-      const pngPath = `sessions/${id}/photo.png`, gifPath = `sessions/${id}/animation.gif`;
-      await fs.setDoc(ref, { createdAt: fs.serverTimestamp(), pngPath, gifPath, status: 'uploading' });
-      await Promise.all([
-        st.uploadBytes(st.ref(storage, pngPath), png, { contentType: 'image/png', cacheControl: 'public,max-age=3600' }),
-        st.uploadBytes(st.ref(storage, gifPath), gif, { contentType: 'image/gif', cacheControl: 'public,max-age=3600' })
-      ]);
-      await fs.updateDoc(ref, { status: 'ready' });
+      const t = thumb ? new Uint8Array(await thumb.arrayBuffer()) : null;
+      await fs.setDoc(ref, { createdAt: fs.serverTimestamp(), status: 'uploading', ...(t && t.length < 700 * 1024 ? { thumb: bytes(t) } : {}) });
+      const [pngN, gifN] = await Promise.all([putChunks(ref, 'png', png), putChunks(ref, 'gif', gif)]);
+      await fs.updateDoc(ref, { pngN, gifN, status: 'ready' });
     },
     setToken: token => fs.setDoc(secretRef, { token }),
     setState: s => fs.setDoc(stateRef, { ...s, updatedAt: fs.serverTimestamp() }, { merge: true }),
@@ -83,18 +118,20 @@ async function firebaseBackend() {
       }, console.error);
     },
     watchPhotos(cb) {
-      let seq = 0;
       const q = fs.query(photos, fs.orderBy('createdAt', 'desc'), fs.limit(CONFIG.maxItems + 5));
-      return fs.onSnapshot(q, async snap => {
-        const n = ++seq;
+      const made = new Map();
+      return fs.onSnapshot(q, snap => {
         const docs = snap.docs.filter(s => s.data().status === 'ready').slice(0, CONFIG.maxItems);
-        const items = (await Promise.all(docs.map(s => withUrls(s.id, s.data()).catch(() => null)))).filter(Boolean);
-        if (n === seq) cb(items);
+        const items = docs.map(s => made.get(s.id) || made.set(s.id, item(s.id, s.data())).get(s.id));
+        for (const [k, v] of made) if (!docs.some(s => s.id === k)) { if (v.thumbUrl) URL.revokeObjectURL(v.thumbUrl); made.delete(k); }
+        cb(items);
       }, console.error);
     },
     async getPhoto(id) {
       const s = await fs.getDoc(fs.doc(photos, id));
-      return s.exists() && s.data().status === 'ready' ? withUrls(id, s.data()) : null;
+      if (!s.exists() || s.data().status !== 'ready') return null;
+      const it = item(id, s.data());
+      return { ...it, ...(await it.load()) };
     },
     // ----- ดีไซน์ -----
     watchTemplates: cb => live(templates, s => mergeTemplates(s.docs.map(d => ({ ...d.data(), id: d.id }))), cb),
@@ -102,15 +139,18 @@ async function firebaseBackend() {
     deleteTemplate: id => fs.deleteDoc(fs.doc(templates, id)),
     watchStickers: cb => live(fs.query(stickers, fs.orderBy('createdAt')), s => s.docs.map(d => ({ id: d.id, ...d.data() })), cb),
     async addSticker(file) {
-      const { url, path } = await this.uploadAsset(file);
+      const { url, path } = await this.uploadAsset(file, 700);
       await fs.addDoc(stickers, { src: url, path, name: file.name, createdAt: fs.serverTimestamp() });
     },
-    async deleteSticker(s) { await fs.deleteDoc(fs.doc(stickers, s.id)); if (s.path) await delFile(s.path); },
-    async uploadAsset(file) {
-      const path = `assets/${uid()}.${file.type === 'image/png' ? 'png' : file.type === 'image/webp' ? 'webp' : 'jpg'}`;
-      const r = st.ref(storage, path);
-      await st.uploadBytes(r, file, { contentType: file.type, cacheControl: 'public,max-age=86400' });
-      return { url: await st.getDownloadURL(r), path };
+    async deleteSticker(s) {
+      await fs.deleteDoc(fs.doc(stickers, s.id));
+      if (s.path) { const ref = fs.doc(assets, s.path); await dropChunks(ref); await fs.deleteDoc(ref); }
+    },
+    async uploadAsset(file, max = 2000) {
+      const blob = await compressImage(file, max), id = uid(), ref = fs.doc(assets, id);
+      const n = await putChunks(ref, 'p', blob);
+      await fs.setDoc(ref, { n, type: blob.type, size: blob.size, createdAt: fs.serverTimestamp() });
+      return { url: `asset:${id}`, path: id };
     },
     watchSettings: cb => live(settingsRef, s => s.data() || {}, cb),
     saveSettings: v => fs.setDoc(settingsRef, v, { merge: true }),
@@ -123,13 +163,18 @@ async function firebaseBackend() {
       }, console.error);
     },
     sendCommand: (token, payload) => fs.setDoc(cmdRef, { ...payload, token, uid: auth.currentUser.uid, at: fs.serverTimestamp() }),
-    // ----- ภาพร่างให้มือถือแต่ง (path มีรหัสลับของรอบนั้น) -----
+    // ----- ภาพร่างให้มือถือแต่ง: เอกสารชื่อเป็นรหัสลับของรอบนั้น -----
     async uploadDraft(token, blob) {
-      const path = `drafts/${token}/${uid()}.jpg`, r = st.ref(storage, path);
-      await st.uploadBytes(r, blob, { contentType: 'image/jpeg', cacheControl: 'private,max-age=600' });
-      return { url: await st.getDownloadURL(r), path };
+      const v = uid();
+      await fs.setDoc(fs.doc(db, 'drafts', token), { d: bytes(new Uint8Array(await blob.arrayBuffer())), v });
+      return { url: `draft:${v}`, path: token };
     },
-    deleteDraft: path => path ? delFile(path).catch(() => {}) : Promise.resolve()
+    deleteDraft: path => path ? fs.deleteDoc(fs.doc(db, 'drafts', path)).catch(() => {}) : Promise.resolve(),
+    async draftSrc(token) {
+      const s = await fs.getDoc(fs.doc(db, 'drafts', token));
+      if (!s.exists()) throw new Error('ไม่พบภาพร่าง');
+      return urlOf(s.data().d, 'image/jpeg');
+    }
   };
 }
 
@@ -197,6 +242,7 @@ async function demoBackend() {
     watchState(cb) { hub.addEventListener('state', e => cb(e.detail)); send('hello'); },
     async sendCommand(t, payload) { send('command', { ...payload, token: t, uid: me, at: Date.now() + Math.random() }); },
     uploadDraft: async (t, blob) => ({ url: await dataUrl(blob), path: '' }),
+    draftSrc: async (t, key) => key,
     deleteDraft: async () => {}
   };
 }

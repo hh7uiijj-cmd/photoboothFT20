@@ -3,6 +3,7 @@ import { createBackend, isDemo, uid, getBuiltinStickers } from './backend.js';
 import { grabFrame, render, makeGIF, toBlob, layoutOf } from './compose.js';
 import { createEditor } from './editor.js';
 import * as outbox from './outbox.js';
+import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -36,7 +37,7 @@ export function paletteButtons(box, list, onPick) {
     tabs.querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', b.dataset.c === cur));
     grid.replaceChildren(...items.filter(s => s.cat === cur).map(s => {
       const b = document.createElement('button'); b.type = 'button'; b.title = s.name || '';
-      const img = new Image(); img.src = s.src; img.alt = s.name || 'ของตกแต่ง'; img.loading = 'lazy';
+      const img = new Image(); setImg(img, s.src); img.alt = s.name || 'ของตกแต่ง'; img.loading = 'lazy';
       b.append(img); b.onclick = () => onPick(s.src); return b;
     }));
   }
@@ -66,8 +67,9 @@ async function download(url, name) {
   } catch { window.open(url, '_blank', 'noopener'); }
 }
 function wireDownloads(root, item) {
-  root.querySelector('[data-dl=png]').onclick = () => download(item.pngUrl, `case-${item.id}.png`);
-  root.querySelector('[data-dl=gif]').onclick = () => download(item.gifUrl, `case-${item.id}.gif`);
+  const get = async k => item[k] || (await item.load())[k];   // ไฟล์เต็มโหลดเมื่อกดเท่านั้น
+  root.querySelector('[data-dl=png]').onclick = async () => download(await get('pngUrl'), `case-${item.id}.png`);
+  root.querySelector('[data-dl=gif]').onclick = async () => download(await get('gifUrl'), `case-${item.id}.gif`);
 }
 function setupFanLinks() {
   document.querySelectorAll('[data-fan]').forEach(a => {
@@ -115,14 +117,17 @@ async function kiosk() {
 
   api.watchTemplates(list => { templates = list; if (phase === 'choose') showChooser(); });
   api.watchStickers(list => { library = list; if (phase === 'decorate') showPalette(); });
-  api.watchSettings(s => { $('#cork').style.backgroundImage = s.boardImage ? `url("${s.boardImage}")` : ''; $('#cork').classList.toggle('custom', !!s.boardImage); });
+  api.watchSettings(async s => {
+    const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
+    $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
+  });
   api.watchPhotos(items => {
     $('#board').replaceChildren(...items.map(it => {
       const b = document.createElement('button');
       b.className = 'pinned';
       let h = 0; for (const ch of it.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
       b.style.setProperty('--r', `${(h % 90) / 10 - 4.5}deg`);
-      const img = new Image(); img.src = it.pngUrl; img.alt = 'แฟ้มผู้ต้องสงสัย';
+      const img = new Image(); img.src = it.thumbUrl || it.pngUrl; img.alt = 'แฟ้มผู้ต้องสงสัย';
       b.append(img); b.onclick = e => { e.stopPropagation(); openItem(it); };
       return b;
     }));
@@ -136,7 +141,8 @@ async function kiosk() {
   });
   function openItem(it) {
     const d = $('#itemDlg');
-    d.querySelector('.big').src = it.pngUrl;
+    const big = d.querySelector('.big'); big.src = it.thumbUrl || it.pngUrl;
+    if (!it.pngUrl) it.load().then(f => { if (d.open) big.src = f.pngUrl; }).catch(console.error);
     drawQR(d.querySelector('.qr'), viewUrl(it.id));
     wireDownloads(d, it); d.showModal();
   }
@@ -241,7 +247,7 @@ async function kiosk() {
       try {
         const small = await render(tpl, shots, [], Math.min(1, 900 / L.height), { withStickers: false });
         const old = draftPath, d = await api.uploadDraft(token, await new Promise(r => small.toBlob(r, 'image/jpeg', .82)));
-        draftPath = d.path; api.deleteDraft(old);
+        draftPath = d.path; if (old && old !== d.path) api.deleteDraft(old);
         if (phase === 'decorate') publishState({ step: 'review', draftUrl: d.url, templateId: tpl.id });
         else { api.deleteDraft(draftPath); draftPath = ''; }
       } catch (e) { console.error('ส่งภาพร่างไม่สำเร็จ', e); }
@@ -265,12 +271,14 @@ async function kiosk() {
       const png = await toBlob(await render(tpl, shots, stickers));
       const gif = await makeGIF(tpl, bursts, stickers);
       if (mine !== run) return;
-      result = { id: uid(), png, gif };
+      const L = layoutOf(tpl), small = await render(tpl, shots, stickers, 480 / Math.max(L.width, L.height));
+      const thumb = await new Promise(r => small.toBlob(r, 'image/jpeg', .82));
+      result = { id: uid(), png, gif, thumb };
     } catch (e) { console.error(e); return ui('decorate', 'ประมวลผลภาพไม่สำเร็จ ลองกดยืนยันอีกครั้ง'); }
     ui('uploading', 'กำลังปักหลักฐานขึ้นบอร์ด...'); publishState({ step: 'uploading', draftUrl: '' });
     let queued = false;
     for (let attempt = 1; ; attempt++) {
-      try { await withTimeout(api.publish(result.id, result.png, result.gif), 45000); break; }
+      try { await withTimeout(api.publish(result.id, result.png, result.gif, result.thumb), 45000); break; }
       catch (e) {
         console.error(e);
         if (attempt >= 3 || !navigator.onLine) {
@@ -293,7 +301,7 @@ async function kiosk() {
   }
   async function flushOutbox() {
     if (!navigator.onLine) return;
-    const n = await outbox.flush((id, png, gif) => withTimeout(api.publish(id, png, gif), 45000));
+    const n = await outbox.flush((id, png, gif, thumb) => withTimeout(api.publish(id, png, gif, thumb), 45000));
     if (n) api.prune().catch(console.error);
     refreshOutbox();
   }
@@ -403,7 +411,7 @@ async function phone(token) {
     editor = createEditor($('#pEditor'), t, t.stickers || [], list => {
       clearTimeout(syncT); syncT = setTimeout(() => send({ action: 'sync', stickers: list }).catch(() => {}), 700);
     });
-    editor.setBase(key);
+    api.draftSrc(token, key).then(u => { if (draftKey === key) editor?.setBase(u); }).catch(e => { console.error(e); status.textContent = 'โหลดภาพร่างไม่ได้ แต่งที่จอบูธแทนได้'; });
     paletteButtons($('#pPalette'), [...library, ...builtin], src => editor.add(src));
     editTools($('#pTools'), () => editor);
     $('#pConfirm').disabled = $('#pRetake').disabled = false;

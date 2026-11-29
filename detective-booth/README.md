@@ -19,19 +19,25 @@
 
 แล้วเปิด http://localhost:8000 · รูปเก็บในเบราว์เซอร์เครื่องนี้ และ QR ใช้กับมือถือไม่ได้
 
-## ใช้จริง
-1. สร้างโปรเจกต์ Firebase และอัปเกรดเป็น Blaze (จำเป็นสำหรับ Cloud Storage) แล้วตั้ง Budget Alert
-2. สร้าง Firestore (Standard) และ Storage ถ้าต้องการโควตาฟรีของ Bucket แบบใหม่ เลือก us-central1, us-west1 หรือ us-east1
-3. Authentication: เปิด Email/Password และ Anonymous
-4. **สร้างบัญชีบูธใน Authentication > Users ก่อน** แล้วแก้ `booth@example.com` ใน firestore.rules และ storage.rules ให้ตรง จากนั้นวางกฎใน Console แล้วกด Publish
-5. คัดลอก firebaseConfig และลิงก์แฟนเพจลง `config.js` (ห้ามใส่รหัสผ่านหรือ service account ในโค้ด)
-6. แก้ origin ใน cors.json แล้วรันใน Google Cloud Shell:
-   `gcloud storage buckets update gs://ชื่อBUCKET --cors-file=cors.json`
-7. ถ้าไม่ต้องการกู้ไฟล์ที่ลบ ปิด Soft Delete:
-   `gcloud storage buckets update gs://ชื่อBUCKET --clear-soft-delete`
-8. อัปไฟล์ทั้งหมด (รวมโฟลเดอร์ vendor) ขึ้น GitHub แล้วเปิด Settings > Pages
-9. Authentication > Settings > Authorized domains: เพิ่ม `ชื่อ.github.io`
-10. เปิดเว็บบนโน้ตบุ๊กบูธ ล็อกอินบัญชีบูธ อนุญาตกล้อง กด "ตั้งค่ากล้อง" และ "เต็มจอ"
+## ใช้จริง (แพ็กเกจฟรี Spark ไม่ต้องผูกบัตร)
+ระบบเก็บทุกอย่างใน **Cloud Firestore** อย่างเดียว ไม่ใช้ Cloud Storage จึงไม่ต้องอัปเกรดเป็น Blaze
+(ไฟล์ PNG/GIF และไฟล์ที่อัปจากหลังบ้านถูกหั่นเป็นชิ้นละไม่เกิน 1 MB ตามข้อจำกัดของ Firestore)
+
+1. Firebase Console > Build > **Firestore Database** > Create database (Standard, เลือกภูมิภาคใกล้ เช่น asia-southeast1)
+2. Build > **Authentication** > Sign-in method: เปิด **Email/Password** และ **Anonymous**
+3. Authentication > Users > Add user: **สร้างบัญชีบูธ** (ใช้ล็อกอินหน้าบูธและหลังบ้าน)
+4. แก้ `booth@example.com` ใน `firestore.rules` เป็นอีเมลบัญชีบูธ แล้ววางทั้งไฟล์ที่ Firestore > Rules แล้วกด **Publish**
+5. ใส่ firebaseConfig และลิงก์แฟนเพจใน `config.js` (ห้ามใส่รหัสผ่านหรือ service account ในโค้ด)
+6. Authentication > Settings > **Authorized domains**: เพิ่ม `ชื่อ.github.io`
+7. อัปไฟล์ขึ้น GitHub แล้วเปิด Settings > Pages
+8. เปิดเว็บบนโน้ตบุ๊กบูธ ล็อกอินบัญชีบูธ อนุญาตกล้อง (กดค้างที่ชื่อบูธ 1 วินาทีเพื่อเปิดเมนูตั้งค่ากล้อง/เต็มจอ)
+
+### โควตาฟรีของ Firestore (เกินแล้วหยุดใช้จนรีเซ็ต ไม่มีค่าใช้จ่าย)
+- พื้นที่ 1 GiB · อ่าน 50,000 / เขียน 20,000 / ลบ 20,000 ครั้งต่อวัน · ส่งข้อมูลออก 10 GiB ต่อเดือน
+- รูป 1 รอบ ≈ 2–5 MB และเขียนราว 5–8 ครั้ง เก็บ 15 รอบใช้พื้นที่ไม่ถึง 100 MB
+- ตัวที่ต้องระวังคือ **ข้อมูลส่งออก 10 GiB/เดือน**: บอร์ดโหลดแค่รูปย่อ ไฟล์เต็มโหลดเมื่อกดดาวน์โหลด
+  ถ้าแต่ละรอบมีคนโหลดทั้ง PNG และ GIF ราว 5 MB จะรองรับได้ประมาณ 2,000 ครั้งต่อเดือน
+- ดูยอดใช้จริงที่ Firestore > Usage
 
 ## เน็ตหลุดระหว่างงาน
 ถ้าอัปโหลดไม่ผ่าน บูธจะเก็บรูปไว้ในเครื่อง (มุมขวาบนขึ้น "รอส่ง N รูป") และส่งเองเมื่อเน็ตกลับ
@@ -39,7 +45,7 @@ QR บนจอยังสแกนเก็บไว้ได้ หน้า�
 
 ## เช็กก่อนวันงาน
 - เข้า ?admin ลองแก้แบบหนึ่งแบบ แล้วเช็กว่าหน้าบูธเปลี่ยนตาม
-- ถ่ายเกิน 15 รอบ: Storage และ collection `photos` ต้องเหลือ 15 รายการ
+- ถ่ายเกิน 15 รอบ: collection `photos` ใน Firestore ต้องเหลือ 15 รายการ
 - ใช้มือถือจริงสแกน QR กดถ่าย แต่งสติกเกอร์ในมือถือ กดยืนยัน และโหลดทั้ง PNG/GIF
 - ปิด Wi-Fi ของบูธชั่วคราว ถ่ายหนึ่งรอบ แล้วเปิดกลับ รูปต้องขึ้นบอร์ดเอง (ลองทั้ง iPhone และ Android)
 - เปิดบูธไว้แท็บเดียว และอย่าย่อหน้าต่าง

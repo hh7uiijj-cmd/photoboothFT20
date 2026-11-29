@@ -7,9 +7,32 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'password'
         && request.auth.token.email == 'booth@example.com';
     }
+    // ชิ้นไฟล์ไม่เกิน 1,000,000 ไบต์
+    function okChunk() {
+      return request.resource.data.keys().hasOnly(['d'])
+        && request.resource.data.d is bytes
+        && request.resource.data.d.size() <= 1000000;
+    }
+
+    // รูปบนบอร์ด (ข้อมูลหลัก + รูปย่อ) และไฟล์ PNG/GIF ที่หั่นเป็นชิ้น
     match /photos/{id} {
       allow read: if true;
       allow write: if isBooth();
+      match /chunks/{c} {
+        allow read: if true;
+        allow create, update: if isBooth() && okChunk();
+        allow delete: if isBooth();
+      }
+    }
+    // ไฟล์ที่อัปจากหลังบ้าน: กรอบ พื้นหลัง สติกเกอร์
+    match /assets/{id} {
+      allow read: if true;
+      allow write: if isBooth();
+      match /chunks/{c} {
+        allow read: if true;
+        allow create, update: if isBooth() && okChunk();
+        allow delete: if isBooth();
+      }
     }
     // ดีไซน์ที่แก้จากหลังบ้าน
     match /templates/{id} {
@@ -30,6 +53,12 @@ service cloud.firestore {
     }
     match /boothSecret/main {
       allow read, write: if isBooth();
+    }
+    // ภาพร่างให้มือถือแต่ง: ชื่อเอกสารคือรหัสลับของรอบนั้น อ่านได้เฉพาะคนที่รู้รหัส (ห้าม list)
+    match /drafts/{token} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isBooth();
     }
     match /commands/main {
       allow read: if isBooth();
