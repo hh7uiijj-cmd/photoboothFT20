@@ -1,6 +1,7 @@
 import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
 import { PRESETS } from './layouts.js';
 import { resolveSrc } from './assets.js';
+import { loadThemes, themeOf, sizeKey } from './themes.js';
 
 const cache = new Map();
 export function loadImage(src) {
@@ -34,6 +35,10 @@ function cover(g, img, x, y, w, h) {
  */
 export async function render(t, photos, stickers = t.stickers || [], scale = 1, { withStickers = true } = {}) {
   const L = layoutOf(t), W = L.width * scale, H = L.height * scale, c = newCanvas(W, H), g = c.getContext('2d');
+  if (t.themed) {   // พื้นตามชุดสีของโลโก้ที่วางอยู่
+    const th = themeOf(stickers, await loadThemes());
+    if (th) t = { ...t, bgImage: `${th.dir}/${sizeKey(L)}.jpg` };
+  }
   const [bgImg, overlay, stImgs, paper] = await Promise.all([
     loadImage(t.bgImage).catch(() => null), loadImage(t.overlay).catch(() => null),
     Promise.all((withStickers ? stickers : []).map(s => loadImage(s.src).catch(() => null))),
