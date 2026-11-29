@@ -133,7 +133,7 @@ export async function admin(api) {
   };
 
   /* ---------- ถ่ายคู่กับคน (photoboothism): คนละ 3 ท่า ---------- */
-  const POSES = 3;
+  const POSES = 4;   // แบบที่มีมากสุด 4 ช่อง
   const savePeople = list => api.saveSettings({ people: list });
   function drawPeople() {
     const list = settings.people || [];
