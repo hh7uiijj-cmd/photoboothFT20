@@ -334,3 +334,27 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 #camDlg[data-phase=color] [data-s="1"] b{background:var(--accent);color:#fff}
 #camDlg[data-phase=color] :is(#backBtn,#cancelBtn){display:inline-block}
 #pColorBox{margin-top:1rem}#pColorBox h2{margin-bottom:.5rem}
+
+/* QR สองอัน (PNG / GIF) */
+.qr2{display:grid;grid-template-columns:1fr 1fr;gap:1rem;width:100%;max-width:440px}
+.qr2 figure{margin:0;display:grid;gap:.35rem;justify-items:center}
+.qr2 .qr{width:100%!important;max-width:200px;margin:0!important}
+.qr2 figcaption{font-size:.95rem;color:var(--text)}
+
+/* หมวด + สูตรสำเร็จ */
+.catsel{width:100%;min-height:34px;font-size:.8rem;padding:.2rem .4rem;border-radius:8px}
+.cats{display:flex;flex-wrap:wrap;gap:.5rem}
+.catchip{display:flex;align-items:center;gap:.45rem;background:var(--surface);border-radius:999px;padding:.35rem .5rem .35rem .9rem}
+.catchip small{color:var(--muted)}.catchip button{min-height:30px;padding:.15em .7em;font-size:.8rem;border-radius:999px}
+.catform{display:flex;gap:.5rem;flex-wrap:wrap}.catform input{flex:1 1 220px}
+.lib.rec img{height:140px}.lib.rec b{font-size:.9rem;text-align:center}.btn2{display:grid;grid-template-columns:1fr 1fr;gap:.3rem}
+#recDlg{width:min(1180px,97vw);text-align:left;overflow:auto}
+#rEditor .ed-stage{height:min(52dvh,calc((100cqw - 40px) / var(--ar)))}
+#rPalette .palette{max-height:30dvh}
+.palette.recipes{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.palette.recipes button{aspect-ratio:auto;display:grid;gap:.25rem;padding:.35rem}
+.palette.recipes img{height:84px}.palette.recipes span{font-size:.78rem;line-height:1.2}
+.palette.recipes button{aspect-ratio:auto!important;place-content:stretch;height:auto}
+.palette.recipes img{width:100%;height:96px;object-fit:contain}
+.palette{grid-auto-rows:max-content;align-content:start}
+.palette.recipes button img{position:static;inset:auto;transform:none}

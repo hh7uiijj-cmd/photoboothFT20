@@ -2,7 +2,7 @@ import { PRESETS } from './layouts.js';
 import { render, layoutOf, guidePNG } from './compose.js';
 import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
-import { templateCards, paletteButtons, editTools, ask, shown } from './app.js';
+import { templateCards, paletteButtons, editTools, ask, shown, setStickerConfig, allCats, catOf, BASE_CATS, previewUrl } from './app.js';
 import { setImg, resolveSrc } from './assets.js';
 
 const $ = s => document.querySelector(s);
@@ -23,7 +23,7 @@ export async function admin(api) {
   $('#admin').hidden = false;
   $('#aDemo').hidden = !isDemo;
   const builtin = await getBuiltinStickers();
-  let templates = [], library = [], hidden = [];
+  let templates = [], library = [], hidden = [], settings = {};
   const toast = (m, bad) => { const t = $('#toast'); t.textContent = m; t.className = bad ? 'bad show' : 'show'; clearTimeout(t._h); t._h = setTimeout(() => t.className = '', 3000); };
   const check = f => {
     if (!/^image\/(png|jpeg|webp)$/.test(f.type)) { toast(`${f.name}: ใช้ได้เฉพาะ PNG, JPG, WEBP`, true); return false; }
@@ -58,15 +58,24 @@ export async function admin(api) {
     templateCards($('#aTemplates'), list, t => edit(t));
     $('#aTemplates').querySelectorAll('.tcard').forEach((c, i) => list[i].hidden && c.classList.add('hiddenT'));
   });
+  /** เลือกหมวดของสติกเกอร์ */
+  function catSelect(st) {
+    const sel = document.createElement('select'); sel.className = 'catsel'; sel.ariaLabel = 'หมวด';
+    sel.append(...allCats().map(c => new Option(c.name, c.id, false, c.id === catOf(st))));
+    sel.onchange = () => busy(sel, () => api.saveSettings({ stickerCats: { ...(settings.stickerCats || {}), [st.src]: sel.value } }));
+    return sel;
+  }
+  let drawMine = () => {};
   api.watchStickers(list => {
-    library = list;
-    $('#aStickers').replaceChildren(...list.map(s => {
+    library = list; 
+    drawMine = () => $('#aStickers').replaceChildren(...list.map(s => {
       const d = document.createElement('div'); d.className = 'lib';
       const img = new Image(); setImg(img, s.src); img.alt = s.name || '';
       const del = document.createElement('button'); del.textContent = 'ลบ';
       del.onclick = () => confirm('ลบสติกเกอร์นี้? (แบบที่วางสติกเกอร์นี้ไว้แล้วจะไม่แสดงตัวนี้)') && busy(del, () => api.deleteSticker(s));
-      d.append(img, del); return d;
+      d.append(img, catSelect(s), del); return d;
     }));
+    drawMine(); drawCats();
     $('#aNoStickers').hidden = list.length > 0;
   });
   const drawBuiltin = () => $('#aBuiltin').replaceChildren(...builtin.map(b => {
@@ -74,10 +83,11 @@ export async function admin(api) {
     const img = new Image(); img.src = b.src; img.alt = b.name || '';
     const btn = document.createElement('button'); btn.textContent = off ? 'แสดง' : 'ซ่อน';
     btn.onclick = () => busy(btn, () => api.saveSettings({ hiddenStickers: off ? hidden.filter(x => x !== b.src) : [...hidden, b.src] }));
-    d.append(img, btn); return d;
+    d.append(img, catSelect(b), btn); return d;
   }));
   api.watchSettings(s => {
-    hidden = s.hiddenStickers || []; drawBuiltin();
+    settings = s; setStickerConfig(s);
+    hidden = s.hiddenStickers || []; drawBuiltin(); drawMine(); drawCats(); drawRecipes();
     resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
   });
@@ -92,6 +102,77 @@ export async function admin(api) {
   };
   $('#aBoardRemove').onclick = () => api.saveSettings({ boardImage: '' });
   $('#aNew').onclick = () => edit({ id: 'custom-' + uid(), name: 'แบบใหม่', preset: 'C', bg: '#efe6d2', stickers: [], order: templates.length + 1, isNew: true });
+
+  /* ---------- หมวดสติกเกอร์ ---------- */
+  function drawCats() {
+    const custom = settings.stickerCatList || [];
+    $('#aCats').replaceChildren(...allCats().map(c => {
+      const d = document.createElement('div'); d.className = 'catchip';
+      const n = document.createElement('span'); n.textContent = c.name; d.append(n);
+      const count = [...builtin, ...library].filter(x => catOf(x) === c.id).length;
+      const k = document.createElement('small'); k.textContent = `${count} ชิ้น`; d.append(k);
+      if (!BASE_CATS.some(b => b.id === c.id)) {
+        const ren = document.createElement('button'); ren.type = 'button'; ren.textContent = 'เปลี่ยนชื่อ';
+        ren.onclick = () => { const v = prompt('ชื่อหมวดใหม่', c.name)?.trim(); if (v) busy(ren, () => api.saveSettings({ stickerCatList: custom.map(x => x.id === c.id ? { ...x, name: v } : x) })); };
+        const del = document.createElement('button'); del.type = 'button'; del.textContent = 'ลบ';
+        del.onclick = async () => {
+          if (!await ask(`ลบหมวด "${c.name}"?`, 'สติกเกอร์ในหมวดนี้จะย้ายไปอยู่หมวด "ของฉัน"', 'ใช่ ลบหมวด')) return;
+          const map = { ...(settings.stickerCats || {}) }; Object.keys(map).forEach(k => { if (map[k] === c.id) map[k] = 'mine'; });
+          busy(del, () => api.saveSettings({ stickerCatList: custom.filter(x => x.id !== c.id), stickerCats: map }));
+        };
+        d.append(ren, del);
+      }
+      return d;
+    }));
+  }
+  $('#aCatForm').onsubmit = e => {
+    e.preventDefault(); const name = $('#aCatName').value.trim(); if (!name) return;
+    if (allCats().some(c => c.name === name)) return toast('มีหมวดชื่อนี้แล้ว', true);
+    busy($('#aCatAdd'), async () => { await api.saveSettings({ stickerCatList: [...(settings.stickerCatList || []), { id: 'c' + uid().slice(0, 8), name }] }); $('#aCatName').value = ''; toast('เพิ่มหมวดแล้ว เลือกหมวดให้สติกเกอร์ได้ที่ช่องเลือกใต้แต่ละชิ้น'); });
+  };
+
+  /* ---------- สูตรสำเร็จ (ชุดสติกเกอร์ที่แตะครั้งเดียวได้ทั้งชุด) ---------- */
+  function drawRecipes() {
+    const list = settings.recipes || [];
+    $('#aNoRecipes').hidden = list.length > 0;
+    $('#aRecipes').replaceChildren(...list.map(r => {
+      const d = document.createElement('div'); d.className = 'lib rec';
+      const img = new Image(); img.alt = ''; previewUrl({ preset: r.preset || 'C', bg: '#e9e4da', stickers: r.stickers }, 200).then(u => img.src = u);
+      const n = document.createElement('b'); n.textContent = r.name;
+      const ed = document.createElement('button'); ed.textContent = 'แก้'; ed.onclick = () => editRecipe(r);
+      const del = document.createElement('button'); del.textContent = 'ลบ';
+      del.onclick = async () => { if (await ask(`ลบสูตร "${r.name}"?`, 'ลบแล้วกู้คืนไม่ได้', 'ใช่ ลบ')) busy(del, () => api.saveSettings({ recipes: list.filter(x => x.id !== r.id) })); };
+      const row = document.createElement('div'); row.className = 'btn2'; row.append(ed, del);
+      d.append(img, n, row); return d;
+    }));
+  }
+  const rDlg = $('#recDlg'); let rCur, rEditor;
+  $('#rPreset').replaceChildren(...Object.values(PRESETS).map(p => new Option(`Layout ${p.key} — ${p.label}`, p.key)));
+  async function rBase() {
+    const t = { preset: rCur.preset, bg: '#e9e4da' }, L = layoutOf(t);
+    rEditor.setBase((await render(t, null, [], 800 / L.height, { withStickers: false })).toDataURL());
+  }
+  function rMake() { rEditor = createEditor($('#rEditor'), { preset: rCur.preset }, rCur.stickers || []); rBase(); }
+  function editRecipe(r) {
+    rCur = structuredClone(r); $('#rName').value = rCur.name || ''; $('#rPreset').value = rCur.preset || 'C';
+    $('#rTitle').textContent = r.isNew ? 'สร้างสูตรสำเร็จ' : `แก้สูตร: ${r.name}`;
+    rMake(); paletteButtons($('#rPalette'), [...library, ...shown(builtin, hidden)], src => rEditor.add(src));
+    editTools($('#rTools'), () => rEditor); rDlg.showModal();
+  }
+  $('#rPreset').onchange = () => { rCur.stickers = rEditor.stickers; rCur.preset = $('#rPreset').value; rMake(); };
+  $('#aNewRecipe').onclick = () => editRecipe({ id: 'r' + uid().slice(0, 10), name: '', preset: 'C', stickers: [], isNew: true });
+  $('#rCancel').onclick = () => rDlg.close();
+  $('#rSave').onclick = () => {
+    const name = $('#rName').value.trim(), stickers = rEditor.stickers;
+    if (!name) return toast('ตั้งชื่อสูตรก่อน', true);
+    if (!stickers.length) return toast('วางสติกเกอร์อย่างน้อย 1 ชิ้น', true);
+    if (stickers.length > 20) return toast('สูตรหนึ่งวางได้ไม่เกิน 20 ชิ้น', true);
+    const list = settings.recipes || [], rec = { id: rCur.id, name, preset: $('#rPreset').value, stickers };
+    busy($('#rSave'), async () => {
+      await api.saveSettings({ recipes: list.some(x => x.id === rec.id) ? list.map(x => x.id === rec.id ? rec : x) : [...list, rec] });
+      toast('บันทึกสูตรแล้ว'); rDlg.close();
+    });
+  };
 
   /* ---------- หน้าต่างแก้ไขแบบ ---------- */
   const dlg = $('#tplDlg'), form = $('#tplForm'), F = form.elements;
@@ -109,7 +190,7 @@ export async function admin(api) {
     $('#tBgImgRemove').hidden = !cur.bgImage; $('#tOverlayRemove').hidden = !cur.overlay;
   }
   function makeEditor() { editor = createEditor($('#tEditor'), cur, cur.stickers || []); }
-  function palette() { paletteButtons($('#tPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src)); }
+  function palette() { paletteButtons($('#tPalette'), [...library, ...shown(builtin, hidden)], src => editor.add(src), list => editor.addMany(list)); }
   function edit(t) {
     cur = structuredClone(t);
     F.tname.value = cur.name || ''; F.preset.value = cur.preset; F.bg.value = cur.bg || '#efe6d2';
