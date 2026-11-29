@@ -27,9 +27,17 @@ export function ask(title, text, yes) {
 /** หมวดตั้งต้น (แอดมินเพิ่มหมวดเอง ย้ายหมวด และทำสูตรสำเร็จได้ เก็บใน settings) */
 export const BASE_CATS = [{ id: 'stamp', name: 'ตรายาง' }, { id: 'label', name: 'ป้าย' }, { id: 'tape', name: 'เทปกาว' }, { id: 'mark', name: 'รอย/เทปกั้น' }, { id: 'mine', name: 'ของฉัน' }];
 let stickerCfg = { cats: [], map: {}, recipes: [] };
-export function setStickerConfig(s = {}) { stickerCfg = { cats: s.stickerCatList || [], map: s.stickerCats || {}, recipes: s.recipes || [] }; }
-export const allCats = () => [...BASE_CATS, ...stickerCfg.cats.filter(c => !BASE_CATS.some(b => b.id === c.id))];
-export const catOf = s => stickerCfg.map[s.src] || s.cat || 'mine';
+export function setStickerConfig(s = {}) {
+  // catList = รายการหมวดทั้งหมดตามลำดับที่แอดมินจัด (ถ้ายังไม่เคยจัด ใช้หมวดตั้งต้น + หมวดที่เพิ่มเอง)
+  const cats = s.catList?.length ? s.catList : [...BASE_CATS, ...(s.stickerCatList || []).filter(c => !BASE_CATS.some(b => b.id === c.id))];
+  stickerCfg = { cats, map: s.stickerCats || {}, recipes: s.recipes || [] };
+}
+export const allCats = () => stickerCfg.cats.length ? stickerCfg.cats : BASE_CATS;
+/** หมวดของสติกเกอร์ (ถ้าหมวดเดิมถูกลบ ไปอยู่หมวดแรก) */
+export function catOf(s) {
+  const c = stickerCfg.map[s.src] || s.cat || 'mine', list = allCats();
+  return list.some(x => x.id === c) ? c : list[0].id;
+}
 /** สติกเกอร์สำเร็จรูปที่แอดมินไม่ได้ซ่อนไว้ */
 export const shown = (builtin, hidden = []) => builtin.filter(b => !hidden.includes(b.src));
 

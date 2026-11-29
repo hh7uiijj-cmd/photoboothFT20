@@ -358,3 +358,4 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .palette.recipes img{width:100%;height:96px;object-fit:contain}
 .palette{grid-auto-rows:max-content;align-content:start}
 .palette.recipes button img{position:static;inset:auto;transform:none}
+.catchip{padding:.3rem .35rem}.catchip span{padding-left:.2rem}.catchip button:disabled{opacity:.3}
