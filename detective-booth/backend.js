@@ -6,7 +6,7 @@ export const uid = () => Date.now().toString(36) + Array.from(crypto.getRandomVa
 
 let builtinStickers;
 export async function getBuiltinStickers() {
-  builtinStickers ??= fetch('assets/stickers.json').then(r => r.json()).catch(() => []);
+  builtinStickers ??= fetch('assets/stickers.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(() => { builtinStickers = null; return []; });
   return builtinStickers;
 }
 /** รวมเทมเพลตตั้งต้นกับที่แก้ไว้ในหลังบ้าน (id เดียวกัน = ทับ) */

@@ -1,6 +1,6 @@
 // ชุดสีกรอบ Mission : Mind — สีถูกกำหนดจาก "โลโก้" ที่อยู่ในสติกเกอร์ (ส่งผ่านคำสั่ง sync จากมือถือได้โดยไม่ต้องแก้ rules)
 let data;
-export const loadThemes = () => (data ??= fetch('assets/themes/themes.json').then(r => r.json()).catch(() => ({ default: '', themes: [] })));
+export const loadThemes = () => (data ??= fetch('assets/themes/themes.json').then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(() => { data = null; return { default: '', themes: [] }; }));   // เน็ตสะดุดตอนเปิด: ลองใหม่ครั้งหน้า
 export const logoSrc = th => `${th.dir}/logo.png`;
 export const sizeKey = L => L.width / L.height < .5 ? 'strip' : L.width < L.height ? 'portrait' : 'landscape';
 /** หาชุดสีจากสติกเกอร์ (โลโก้ตัวแรกที่เจอ) */

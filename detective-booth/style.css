@@ -89,7 +89,7 @@ dialog h2{margin-bottom:1rem}
 #camDlg[data-phase=shooting] #thumbs{display:flex}
 #camDlg[data-phase=choose] #cancelBtn,#camDlg[data-phase=ready] :is(#backBtn,#startBtn,#cancelBtn),#camDlg[data-phase=decorate] :is(#confirmBtn,#retakeBtn,#backBtn,#cancelBtn),#camDlg[data-phase=shooting] #cancelBtn,#camDlg[data-phase=opening] #cancelBtn,#camDlg[data-phase=error] :is(#backBtn,#cancelBtn),#camDlg[data-phase=done] #finishBtn{display:inline-block}
 #camDlg:is([data-phase=processing],[data-phase=uploading]) #msg::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.55em;vertical-align:-.12em;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite}
-.view{position:relative;aspect-ratio:4/3;width:min(100%,calc((96dvh - 250px)*4/3));margin:auto;background:#111;overflow:hidden;border-radius:16px}
+.view{--va:1.3333;--vh:calc(96dvh - 250px);position:relative;aspect-ratio:var(--va);width:min(100%,calc(var(--vh)*var(--va)));margin:auto;background:#111;overflow:hidden;border-radius:16px}
 .view>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .mirror{transform:scaleX(-1)}
 #camDlg[data-phase=done] #doneBox{display:grid}
@@ -361,7 +361,7 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .catchip{padding:.3rem .35rem}.catchip span{padding-left:.2rem}.catchip button:disabled{opacity:.3}
 
 /* ถ่ายคู่กับคน (photoboothism) */
-#personLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:.92}
+#personLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #personLayer[hidden]{display:none}
 #personSec{display:none}
 #camDlg[data-phase=person] #personSec{display:block}
@@ -379,3 +379,22 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .pose{background:#fff;border:1px solid var(--line);border-radius:12px;padding:.5rem;display:grid;gap:.4rem}
 .pose-prev{width:100%;height:auto;border-radius:8px}
 .pose-ctl{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}.pose-ctl>*{font-size:.85rem;min-height:34px}.pose-ctl input[type=range]{flex:1 1 90px}
+
+/* ฉากหลังเคลื่อนไหว / โทนภาพ / ถ่ายซ่อม */
+#sceneLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}#sceneLayer[hidden]{display:none}
+#bgSec{display:none}#camDlg[data-phase=ready] #bgSec:not([hidden]){display:block}
+#bgSec{margin-top:.7rem}#bgSec h3,.look h3{margin:0 0 .35rem;font-size:1rem}#bgSec small,.look small{font-weight:400;color:var(--muted);font-size:.82rem}
+#camDlg.scenes-on[data-phase=ready] .view{--vh:calc(96dvh - 385px)}
+.scenes,.filters,.fix{display:flex;gap:.5rem;overflow-x:auto;padding:4px;scrollbar-width:thin;overscroll-behavior-x:contain}
+#bgLive{justify-content:safe center}
+.scene,.filters button,.fix button{flex:none;display:grid;gap:.2rem;justify-items:center;padding:4px;min-height:0;border:2px solid transparent;border-radius:12px;background:var(--surface);font-size:.8rem;font-weight:500;line-height:1.25}
+.scene canvas{width:108px;height:72px;border-radius:8px;display:block}.scene span{max-width:108px}
+.filters canvas{width:58px;height:58px;border-radius:8px;display:block}.fix img{width:84px;height:56px;object-fit:cover;border-radius:8px;display:block}
+:is(.scene,.filters button)[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.look{display:grid;gap:.6rem;margin-bottom:.7rem;min-width:0}.look>div{min-width:0}.look>div[hidden]{display:none}#decor aside{min-width:0}
+.look .scene canvas{width:90px;height:60px}.look .scene span{max-width:90px}
+#pSceneBox{margin-top:1rem}#pSceneBox h2{margin-bottom:.5rem}#pSceneBox .scenes{margin:0 -.2rem}
+#setDlg .chk{display:flex;gap:.5rem;align-items:center;margin:1rem 0}
+#decor[data-tab=stick] #lookBox,#decor[data-tab=look] #stickBox{display:none}
+#stickBox{display:flex;flex-direction:column;gap:.5rem;min-height:0;flex:1 1 auto}
+#decTabs{margin-bottom:.6rem;flex:none}#lookBox{flex:1 0 auto;align-content:start}#lookBox .themes{margin:0}

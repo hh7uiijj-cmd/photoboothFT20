@@ -90,6 +90,7 @@ export async function admin(api) {
     hidden = s.hiddenStickers || []; drawBuiltin(); drawMine(); drawCats(); drawRecipes(); drawPeople();
     resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
+    $('#aScenes').textContent = s.scenesOff ? 'ปิดอยู่ · กดเพื่อเปิด' : 'เปิดอยู่ · กดเพื่อปิด';
   });
   $('#aStickerFile').onchange = async e => {
     const files = [...e.target.files].filter(check); e.target.value = '';
@@ -100,6 +101,7 @@ export async function admin(api) {
     const f = e.target.files[0]; e.target.value = ''; if (!f || !check(f)) return;
     toast('กำลังอัป...'); const { url } = await api.uploadAsset(f); await api.saveSettings({ boardImage: url }); toast('เปลี่ยนพื้นบอร์ดแล้ว');
   };
+  $('#aScenes').onclick = e => busy(e.target, () => api.saveSettings({ scenesOff: !settings.scenesOff }));
   $('#aBoardRemove').onclick = () => api.saveSettings({ boardImage: '' });
   $('#aNew').onclick = () => edit({ id: 'custom-' + uid(), name: 'แบบใหม่', preset: 'C', bg: '#efe6d2', stickers: [], order: templates.length + 1, isNew: true });
 
