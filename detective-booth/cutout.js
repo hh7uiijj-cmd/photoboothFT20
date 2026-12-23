@@ -25,13 +25,15 @@ export function loadCutout() {
 export const cutoutReady = () => !!seg;
 
 const MW = 256, MH = 144;
+const feed = canvas(512, 288), fg = feed.getContext('2d');   // ป้อนภาพขนาดเดียวเสมอ ทั้งภาพสดและภาพนิ่ง
 const small = canvas(MW, MH), sg = small.getContext('2d', { willReadFrequently: true });
 /** ความน่าจะเป็นว่าเป็นคน 0..1 ขนาด 256x144 (เข้าคิวทีละภาพ) */
 function rawMask(src) {
   const job = chain.then(async () => {
     let out = null;
     onMask = m => { sg.clearRect(0, 0, MW, MH); sg.drawImage(m, 0, 0, MW, MH); const d = sg.getImageData(0, 0, MW, MH).data; out = new Float32Array(MW * MH); for (let i = 0; i < out.length; i++) out[i] = d[i * 4 + 3] / 255; };
-    await seg.send({ image: src });
+    fg.globalCompositeOperation = 'copy'; fg.drawImage(src, 0, 0, 512, 288);
+    await seg.send({ image: feed });
     if (!out) throw new Error('ตัดฉากไม่สำเร็จ');
     return out;
   });
@@ -60,10 +62,14 @@ function guided(I, P, w, h, r, eps) {
   for (let i = 0; i < o.length; i++) o[i] = mA[i] * I[i] + mB[i];
   return o;
 }
+/** แทบทั้งภาพเป็นคน หรือไม่มีคนเลย = น่าสงสัย ให้ลองซ้ำก่อนเชื่อ */
+const odd = m => { let s = 0; for (const v of m) s += v; s /= m.length; return s > .9 || s < .01; };
 /** คืน canvas ขนาดเท่าภาพเดิม เหลือเฉพาะคน พื้นหลังโปร่งใส */
 export async function cutout(src) {
   await loadCutout();
-  const raw = await rawMask(src), w = Math.min(640, src.width), h = Math.round(w * src.height / src.width);
+  let raw = await rawMask(src);
+  for (let k = 0; k < 2 && odd(raw); k++) { console.warn('หน้ากากผิดปกติ ตัดใหม่'); await new Promise(r => setTimeout(r, 60)); raw = await rawMask(src); }
+  const w = Math.min(640, src.width), h = Math.round(w * src.height / src.width);
   const lo = toCanvas(raw, MW, MH, 0, 1), up = canvas(w, h), ug = up.getContext('2d', { willReadFrequently: true });
   ug.imageSmoothingQuality = 'high'; ug.drawImage(lo, 0, 0, w, h);
   const md = ug.getImageData(0, 0, w, h).data; ug.globalCompositeOperation = 'copy'; ug.drawImage(src, 0, 0, w, h);
