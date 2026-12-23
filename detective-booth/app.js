@@ -204,14 +204,42 @@ async function kiosk() {
     const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
     $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
   });
+  /* ----- รูปร่วงลงมาแปะบนบอร์ด ----- */
+  const pins = new Map(); let waiting = [];
+  /** ร่วงเหมือนกระดาษ: แกว่งซ้ายขวา กระแทกเบา ๆ แล้วเทปแปะ รูปข้าง ๆ สั่นตาม */
+  function drop(el, delay = 0, quake = true) {
+    const r = parseFloat(el.style.getPropertyValue('--r')) * .3, side = r < 0 ? -1 : 1, up = -(el.getBoundingClientRect().bottom + 60);
+    const at = (x, y, deg, s = 1) => `translate(${x}%,${y}px) rotate(${deg}deg) scale(${s})`;
+    el.classList.remove('waiting'); el.classList.add('dropping');
+    const a = el.animate([
+      { transform: at(side * 26, up, side * 24, 1.18), easing: 'ease-in-out' }, { offset: .24, transform: at(-side * 18, up * .68, -side * 17, 1.15), easing: 'ease-in-out' },
+      { offset: .48, transform: at(side * 12, up * .34, side * 12, 1.12), easing: 'ease-in' }, { offset: .74, transform: at(0, 0, r - side * 2, 1), easing: 'ease-out' },
+      { offset: .84, transform: at(0, -14, r + side * 2.5, 1.02), easing: 'ease-in' }, { offset: .93, transform: at(0, 0, r - side, 1) }, { transform: at(0, 0, r, 1) }
+    ], { duration: 1500, delay, fill: 'backwards' });
+    if (quake) setTimeout(() => pins.forEach(p => { if (p !== el && !p.matches('.waiting,.dropping')) p.animate([{ rotate: '0deg' }, { rotate: '1.6deg' }, { rotate: '-1.2deg' }, { rotate: '.6deg' }, { rotate: '0deg' }], { duration: 420, easing: 'ease-out' }); }), delay + 1110);
+    a.onfinish = a.oncancel = () => el.classList.remove('dropping');
+  }
+  /** รอให้จอถ่ายปิดก่อน ลูกค้าจะได้เห็นรูปตัวเองร่วงลงมา */
+  function dropWaiting() {
+    if (phase !== 'idle' || document.hidden) return;
+    const list = waiting.filter(el => el.isConnected); waiting = [];
+    list.reverse().forEach((el, i) => {   // เก่าสุดร่วงก่อน ใบใหม่สุดปิดท้าย
+      const go = () => drop(el, 250 + i * 130, list.length === 1); const im = el.firstChild;
+      im.complete ? go() : im.decode().then(go, go);   // รอรูปโหลด ไม่งั้นกรอบเปล่าร่วง
+    });
+  }
+  document.addEventListener('visibilitychange', dropWaiting);
   api.watchPhotos(items => {
+    for (const id of pins.keys()) if (!items.some(it => it.id === id)) pins.delete(id);
     $('#board').replaceChildren(...items.map(it => {
+      if (pins.has(it.id)) return pins.get(it.id);   // ใช้ชิ้นเดิม รูปเก่าไม่กะพริบเมื่อมีรูปใหม่
       const b = document.createElement('button');
       b.className = 'pinned';
       let h = 0; for (const ch of it.id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
       b.style.setProperty('--r', `${(h % 90) / 10 - 4.5}deg`);
       const img = new Image(); img.src = it.thumbUrl || it.pngUrl; img.alt = 'แฟ้มผู้ต้องสงสัย';
       b.append(img); b.onclick = e => { e.stopPropagation(); openItem(it); };
+      b.classList.add('waiting'); waiting.push(b); pins.set(it.id, b);
       return b;
     }));
     $('#empty').hidden = items.length > 0;
@@ -221,6 +249,7 @@ async function kiosk() {
     let cols = Math.min(portrait ? 3 : 5, Math.max(portrait ? 1 : 2, Math.ceil(Math.sqrt(n * (portrait ? .7 : 1.7)))));
     $('#board').style.gridTemplateColumns = `repeat(${cols},1fr)`;
     $('#board').style.gridTemplateRows = `repeat(${Math.ceil(n / cols)},1fr)`;
+    dropWaiting();
   });
   function openItem(it) {
     const d = $('#itemDlg');
@@ -504,7 +533,7 @@ async function kiosk() {
     if (['uploading', 'processing', 'idle'].includes(phase)) return;
     const wasDone = phase === 'done';
     run++; phase = 'idle'; dlg.dataset.phase = 'idle'; clearTimeout(idleTimer); $('#count3').textContent = '';
-    dlg.close(); result = null; shots = []; bursts = []; editor = null; remoteUid = ''; person = null; scene = null; filter = ''; layer.hidden = true; sceneLayer.hidden = true;
+    dlg.close(); dropWaiting(); result = null; shots = []; bursts = []; editor = null; remoteUid = ''; person = null; scene = null; filter = ''; layer.hidden = true; sceneLayer.hidden = true;
     $('#doneNote').textContent = '';
     api.deleteDraft(draftPath); draftPath = '';
     try { await newToken(); } catch (e) { console.error(e); }

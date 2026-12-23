@@ -54,7 +54,7 @@ nav button{font-size:.85rem;min-height:38px;padding:.4em .9em;color:var(--muted)
 #cork{flex:1;position:relative;min-width:0;border-radius:18px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;padding:1.6vmin 2.2vmin 2.2vmin}
 #cork.custom{background-size:cover;background-position:center}
 #board{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,1fr);gap:2.6vmin 2.2vmin;padding-top:1.4vmin}
-.pinned{position:relative;min-height:0;min-width:0;padding:0;background:none!important;border:0;min-height:0;transform:rotate(calc(var(--r) * .3));animation:fade .6s var(--ease) both}
+.pinned{position:relative;min-height:0;min-width:0;padding:0;background:none!important;border:0;min-height:0;transform:rotate(calc(var(--r) * .3))}
 .pinned img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18)) drop-shadow(0 10px 16px rgba(0,0,0,.14));transition:transform .3s var(--ease)}
 .pinned::after{content:"";position:absolute;top:-1vmin;left:50%;width:36%;height:2.6vmin;margin-left:-18%;z-index:1;background:url(assets/stickers/tape-08.png) center/100% 100% no-repeat;opacity:.9;transform:rotate(-3deg)}
 .pinned:nth-child(even)::after{transform:rotate(2.5deg);background-image:url(assets/stickers/tape-09.png)}
@@ -398,3 +398,6 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 #decor[data-tab=stick] #lookBox,#decor[data-tab=look] #stickBox{display:none}
 #stickBox{display:flex;flex-direction:column;gap:.5rem;min-height:0;flex:1 1 auto}
 #decTabs{margin-bottom:.6rem;flex:none}#lookBox{flex:1 0 auto;align-content:start}#lookBox .themes{margin:0}
+/* รูปร่วงลงบอร์ด */
+.pinned.waiting{opacity:0}.pinned.dropping{z-index:5;pointer-events:none}
+.pinned::after{transition:opacity .15s,scale .22s var(--ease)}.pinned.dropping::after{opacity:0;scale:1.7}
