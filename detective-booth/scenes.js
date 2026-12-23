@@ -78,7 +78,7 @@ function interrogation(g, w, h, p) {
     b.fillStyle = lin(b, 0, 0, 0, h, [0, 'rgba(8,6,5,.15)'], [1, 'rgba(8,6,5,.55)']); b.fillRect(0, 0, w, h);
   });
   // เส้นวัดส่วนสูงบนกำแพง
-  g.font = `600 ${u * .034}px "IBM Plex Mono","IBM Plex Sans Thai",monospace`; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(240,226,200,.55)';
+  g.font = `600 ${u * .034}px Sarabun,sans-serif`; g.textBaseline = 'bottom'; g.fillStyle = 'rgba(240,226,200,.55)';
   for (let i = 0; i < 6; i++) { const y = h * (.2 + i * .13); g.fillRect(0, y, w, Math.max(1, u * .003)); for (const x of [px - u * .6, px + u * .5]) g.fillText(`${190 - i * 10} cm`, x, y - u * .006); }
   g.save(); g.globalCompositeOperation = 'multiply';   // แสงไฟแกว่งบนกำแพง
   const cx = px + Math.sin(a) * u * .95, cy = h * .52;
@@ -116,7 +116,7 @@ function evidence(g, w, h, p) {
       g.fillStyle = n.k ? '#3b4654' : '#54463b'; g.fillRect(x + cw * .08, y + ch * .07, cw * .84, ch * .7);
       g.fillStyle = '#15120f'; g.beginPath(); g.arc(0, y + ch * .34, cw * .15, 0, TAU); g.fill(); g.beginPath(); g.ellipse(0, y + ch * .77, cw * .3, ch * .24, 0, Math.PI, TAU); g.fill();
       g.fillRect(-cw * .24, y + ch * .245, cw * .48, ch * .04); g.fillRect(-cw * .14, y + ch * .13, cw * .28, ch * .13);
-      g.fillStyle = '#9b1c1c'; g.font = `700 ${ch * .15}px "IBM Plex Mono",monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, y + ch * .89);
+      g.fillStyle = '#9b1c1c'; g.font = `700 ${ch * .15}px Sarabun,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('?', 0, y + ch * .89);
     }
     g.restore();
   }
@@ -161,7 +161,7 @@ function siren(g, w, h, p) {
   for (const [y, a, dir, th] of [[.17, -.07, 1, .085], [.33, .06, -1, .075]]) {   // เทปกั้นที่เกิดเหตุเลื่อน
     g.save(); g.translate(w / 2, h * y); g.rotate(a + Math.sin(TAU * p) * .006); const H = u * th, W = Math.hypot(w, h) * 1.1;
     g.fillStyle = 'rgba(0,0,0,.4)'; g.fillRect(-W / 2, -H / 2 + u * .012, W, H); g.fillStyle = '#f2c011'; g.fillRect(-W / 2, -H / 2, W, H);
-    g.fillStyle = '#17130a'; g.font = `700 ${H * .5}px "IBM Plex Sans Thai",sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'left';
+    g.fillStyle = '#17130a'; g.font = `700 ${H * .5}px Sarabun,sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'left';
     const txt = dir > 0 ? 'ห้ามเข้า  ·  CRIME SCENE  ·  ' : 'พื้นที่เกิดเหตุ  ·  DO NOT CROSS  ·  ', tw = Math.max(20, g.measureText(txt).width);
     for (let x = -W / 2 - tw + (dir > 0 ? p : 1 - p) * tw; x < W / 2; x += tw) g.fillText(txt, x, 0);
     g.restore();
@@ -184,7 +184,7 @@ function mind(g, w, h, p) {
   for (let i = 0; i < 18; i++) {   // ? ลอยขึ้น
     const y0 = r(), y = 1.1 - fract(y0 + p) * 1.2, x = r() * w + Math.sin(TAU * (p + y0)) * u * .03, s = u * (.05 + r() * .1);
     g.save(); g.translate(x, y * h); g.rotate(Math.sin(TAU * (p + r())) * .25); g.globalAlpha = Math.max(0, Math.min(1, Math.sin(Math.PI * Math.min(1, Math.max(0, y))) * 1.4)) * .85;
-    g.fillStyle = i % 3 ? '#f1cf8f' : '#fff4dc'; g.font = `600 ${s}px "Playfair Display",Georgia,serif`; g.fillText('?', 0, 0); g.restore();
+    g.fillStyle = i % 3 ? '#f1cf8f' : '#fff4dc'; g.font = `400 ${s}px Chonburi,serif`; g.fillText('?', 0, 0); g.restore();
   }
 }
 

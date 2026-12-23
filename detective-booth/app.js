@@ -153,7 +153,7 @@ export function personCards(box, people, onPick, selectedId = '') {
   const card = (id, name, src) => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'tcard person' + (id === selectedId ? ' on' : '');
     b.setAttribute('aria-pressed', id === selectedId);
-    const img = new Image(); img.alt = ''; if (src) setImg(img, src); else img.classList.add('none');
+    const img = new Image(); img.alt = ''; img.src = src ? '' : 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; if (src) setImg(img, src);
     const cap = document.createElement('span'); cap.innerHTML = '<b></b>'; cap.querySelector('b').textContent = name;
     b.append(img, cap); b.onclick = () => onPick(id); return b;
   };
@@ -165,6 +165,8 @@ async function withTheme(t, stickers) {
   const d = await loadThemes(), th = themeOf(stickers, d) || d.themes.find(x => x.id === d.default) || d.themes[0];
   return th ? { ...t, stickers: applyTheme(t.stickers || [], th, d, t.preset), colored: true } : t;
 }
+/** ทุกแบบขึ้นต้นด้วยชื่องานเหมือนกันหมด ตัดออกให้อ่านความต่างได้ทันที */
+const shortName = t => (t.name || 'ไม่มีชื่อ').replace(/^Mission\s*:?\s*Mind\s*[·:-]\s*/i, '');
 /** การ์ดเลือกแบบ */
 export function templateCards(box, list, onPick, selectedId) {
   box.replaceChildren(...list.map(t => {
@@ -174,8 +176,9 @@ export function templateCards(box, list, onPick, selectedId) {
     const img = new Image(); img.alt = '';
     previewUrl(t).then(u => img.src = u).catch(console.error);
     const L = layoutOf(t), cap = document.createElement('span');
-    cap.innerHTML = `<b></b><small>${L.slots.length} ท่า · ${L.label.split(' ·')[0]}</small>`;
-    cap.querySelector('b').textContent = t.name || 'ไม่มีชื่อ';
+    const name = shortName(t);
+    cap.innerHTML = `<b></b><small>${/ท่า/.test(name) ? '' : L.slots.length + ' ท่า '}${L.label.split(' ·')[0]} นิ้ว</small>`;
+    cap.querySelector('b').textContent = name;
     b.append(img, cap); b.onclick = () => onPick(t);
     return b;
   }));
@@ -202,7 +205,7 @@ async function kiosk() {
     setStickerConfig(s); people = readyPeople(s); scenesOff = !!s.scenesOff; if (scenesOff) { scene = null; } else warmCutout(); syncSceneUi();
     hidden = s.hiddenStickers || []; if (phase === 'decorate') showPalette();
     const u = s.boardImage ? await resolveSrc(s.boardImage).catch(() => '') : '';
-    $('#cork').style.backgroundImage = u ? `url("${u}")` : ''; $('#cork').classList.toggle('custom', !!u);
+    $('#kiosk').style.backgroundImage = u ? `url("${u}")` : '';
   });
   /* ----- รูปร่วงลงมาแปะบนบอร์ด ----- */
   const pins = new Map(); let waiting = [];
@@ -217,8 +220,20 @@ async function kiosk() {
       { offset: .84, transform: at(0, -14, r + side * 2.5, 1.02), easing: 'ease-in' }, { offset: .93, transform: at(0, 0, r - side, 1) }, { transform: at(0, 0, r, 1) }
     ], { duration: 1500, delay, fill: 'backwards' });
     if (quake) setTimeout(() => pins.forEach(p => { if (p !== el && !p.matches('.waiting,.dropping')) p.animate([{ rotate: '0deg' }, { rotate: '1.6deg' }, { rotate: '-1.2deg' }, { rotate: '.6deg' }, { rotate: '0deg' }], { duration: 420, easing: 'ease-out' }); }), delay + 1110);
-    a.onfinish = a.oncancel = () => el.classList.remove('dropping');
+    a.onfinish = a.oncancel = () => { el.classList.remove('dropping'); strings(el); };
   }
+  /** ด้ายแดงโยงหมุดในแต่ละแถว วาดใหม่เมื่อรูปเปลี่ยน (แถวที่รูปเพิ่งตกจะเห็นด้ายวิ่ง) */
+  function strings(fresh) {
+    const svg = $('#strings'), bd = $('#board'), rows = new Map(), W = $('#cork').clientWidth, u = Math.min(innerWidth, innerHeight) / 100;
+    for (const el of bd.children) if (!el.matches('.waiting,.dropping')) { const k = el.offsetTop; if (!rows.has(k)) rows.set(k, []); rows.get(k).push(el); }
+    svg.replaceChildren(...[...rows.values()].map((r, i) => {
+      const y = el => bd.offsetTop + el.offsetTop + u * .55, pts = [[-6 * u, y(r[0]) + (i % 2 ? 5 : -3) * u], ...r.map(el => [bd.offsetLeft + el.offsetLeft + el.offsetWidth / 2, y(el)]), [W + 9 * u, y(r[0]) + (i % 2 ? -4 : 3) * u]];
+      const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      p.setAttribute('d', pts.map(([x, yy], k) => k ? `Q${(x + pts[k - 1][0]) / 2} ${(yy + pts[k - 1][1]) / 2 + Math.min(3.4 * u, Math.abs(x - pts[k - 1][0]) * .07)} ${x} ${yy}` : `M${x} ${yy}`).join(''));
+      p.setAttribute('pathLength', 1); if (fresh && r.includes(fresh)) p.setAttribute('class', 'new'); return p;
+    }));
+  }
+  addEventListener('resize', () => strings());
   /** รอให้จอถ่ายปิดก่อน ลูกค้าจะได้เห็นรูปตัวเองร่วงลงมา */
   function dropWaiting() {
     if (phase !== 'idle' || document.hidden) return;
@@ -243,13 +258,13 @@ async function kiosk() {
       return b;
     }));
     $('#empty').hidden = items.length > 0;
-    $('#count').textContent = `${items.length}/${CONFIG.maxItems} แฟ้ม`;
+    $('#count').textContent = items.length ? `${items.length} รูป` : '';
     // ขนาดรูปตามจำนวนจริง: รูปน้อย = รูปใหญ่ บอร์ดไม่ดูร้าง
     const n = Math.max(items.length, 1), portrait = innerHeight > innerWidth;
     let cols = Math.min(portrait ? 3 : 5, Math.max(portrait ? 1 : 2, Math.ceil(Math.sqrt(n * (portrait ? .7 : 1.7)))));
     $('#board').style.gridTemplateColumns = `repeat(${cols},1fr)`;
     $('#board').style.gridTemplateRows = `repeat(${Math.ceil(n / cols)},1fr)`;
-    dropWaiting();
+    strings(); dropWaiting();
   });
   function openItem(it) {
     const d = $('#itemDlg');
@@ -297,7 +312,7 @@ async function kiosk() {
   function tickIdle() {
     const left = deadline ? Math.ceil((deadline - Date.now()) / 1000) : 0, w = $('#idleWarn');
     if (phase === 'done' && left > 0) { w.hidden = false; w.className = 'soft'; w.textContent = `หน้าจอนี้จะปิดเองใน ${left} วินาที`; }
-    else if (left > 0 && left <= 15) { w.hidden = false; w.className = ''; w.textContent = `ไม่มีการใช้งาน จะยกเลิกและลบรูปใน ${left} วินาที · แตะหน้าจอเพื่อใช้งานต่อ`; }
+    else if (left > 0 && left <= 15) { w.hidden = false; w.className = ''; w.textContent = `ไม่มีการใช้งาน จะยกเลิกและลบรูปใน ${left} วินาที แตะหน้าจอเพื่อใช้งานต่อ`; }
     else w.hidden = true;
   }
   setInterval(tickIdle, 1000);
@@ -320,12 +335,12 @@ async function kiosk() {
   }
   async function pick(t) {
     if (t.themed && !t.colored) {   // ขั้นเลือกสีกรอบ (มีภาพตัวอย่าง)
-      tpl = t; ui('color', `แบบ "${t.name}" เลือกสีกรอบที่ชอบ`);
+      tpl = t; ui('color', '');
       colorCards($('#colorCards'), t, v => pick({ ...v, colored: true }));
       return false;
     }
     if (person === null && people.length) {   // ขั้นเลือกคนถ่ายคู่ (photoboothism)
-      tpl = t; ui('person', 'เลือกคนที่อยากถ่ายคู่ ภาพจะซ้อนบนกล้องให้จัดท่าตาม');
+      tpl = t; ui('person', 'ภาพจะซ้อนบนกล้องให้จัดท่าตามได้เลย');
       personCards($('#personCards'), people, id => { person = people.find(p => p.id === id) || false; pick(t); });
       return false;
     }
@@ -334,7 +349,7 @@ async function kiosk() {
     try { await startCamera(); }
     catch (e) { ui('error', `เปิดกล้องไม่ได้ (${e.name}) ตรวจการอนุญาตและสายกล้อง`); return false; }
     if (phase !== 'opening') return false;
-    $('#thumbs').replaceChildren(); ui('ready', `แบบ "${t.name}" ถ่าย ${n} ท่า จัดท่าให้พร้อมแล้วกดเริ่มถ่าย`);
+    $('#thumbs').replaceChildren(); ui('ready', n > 1 ? `ถ่ายทั้งหมด ${n} ท่า จัดท่าให้พร้อมแล้วกดเริ่มถ่าย` : 'จัดท่าให้พร้อมแล้วกดเริ่มถ่าย');
     showPose(0); syncSceneUi(); liveLoop();
     publishState({ step: 'ready' });
     return true;
@@ -401,7 +416,7 @@ async function kiosk() {
     for (let i = fix ? only : 0; i < (fix ? only + 1 : n); i++) {
       showPose(i);
       for (let c = CONFIG.countdown + (i === 0 || fix ? 2 : 0); c > 0; c--) {
-        $('#count3').textContent = c; beep(c === 1); $('#msg').textContent = `ท่าที่ ${i + 1}/${n}`;
+        $('#count3').textContent = c; $('#count3').dataset.k = c % 2; beep(c === 1); $('#msg').textContent = `ท่าที่ ${i + 1}/${n}`;
         await sleep(1000); if (mine !== run) return;
       }
       $('#count3').textContent = '';
@@ -629,7 +644,7 @@ async function phone(token) {
   });
   function drawCards() {
     $('#pChoose').hidden = $('#pShoot').hidden = sent || finished;
-    $('#pChosen').textContent = templates.find(t => t.id === chosen)?.name ? `· ${templates.find(t => t.id === chosen).name}` : '';
+    $('#pChosen').textContent = templates.find(t => t.id === chosen)? shortName(templates.find(t => t.id === chosen)) : '';
     templateCards($('#pCards'), templates, t => { chosen = t.id; drawCards(); render_(); }, chosen);
     const t = templates.find(x => x.id === chosen), box = $('#pColorBox');
     box.hidden = !t?.themed || sent || finished;
@@ -738,7 +753,7 @@ async function renderResult(box, id, only) {
 
 (async () => {
   setupFanLinks();
-  await Promise.race([Promise.all(['600 40px "Playfair Display"', '400 40px "IBM Plex Sans Thai"', '600 40px "IBM Plex Sans Thai"'].map(f => document.fonts.load(f, 'Aก'))).catch(() => {}), sleep(3000)]);
+  await Promise.race([Promise.all(['400 40px Chonburi', '400 40px Sarabun', '700 40px Sarabun', '400 40px Sriracha'].map(f => document.fonts.load(f, 'Aก'))).catch(() => {}), sleep(3000)]);
   try { api = await createBackend(); }
   catch (e) { console.error(e); document.body.innerHTML = '<p style="padding:2rem;color:#fff">เชื่อมต่อระบบไม่ได้ ตรวจเน็ตและ config.js</p>'; return; }
   if (params.has('admin')) return (await import('./admin.js')).admin(api);

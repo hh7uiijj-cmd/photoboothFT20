@@ -90,7 +90,7 @@ export async function admin(api) {
     hidden = s.hiddenStickers || []; drawBuiltin(); drawMine(); drawCats(); drawRecipes(); drawPeople();
     resolveSrc(s.boardImage).then(u => { $('#aBoard').style.backgroundImage = u ? `url("${u}")` : ''; }).catch(() => {});
     $('#aBoardRemove').hidden = !s.boardImage;
-    $('#aScenes').textContent = s.scenesOff ? 'ปิดอยู่ · กดเพื่อเปิด' : 'เปิดอยู่ · กดเพื่อปิด';
+    $('#aScenes').textContent = s.scenesOff ? 'ปิดอยู่ กดเพื่อเปิด' : 'เปิดอยู่ กดเพื่อปิด';
   });
   $('#aStickerFile').onchange = async e => {
     const files = [...e.target.files].filter(check); e.target.value = '';

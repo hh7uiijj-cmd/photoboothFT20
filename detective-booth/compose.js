@@ -93,7 +93,7 @@ export async function render(t, photos, stickers = t.stickers || [], scale = 1, 
     if (p) cover(g, p, x, y, w, h);
     else {
       g.fillStyle = 'rgba(60,48,38,.55)'; g.fillRect(x, y, w, h);
-      g.fillStyle = 'rgba(245,236,220,.9)'; g.font = `${Math.min(w, h) * .35}px "Playfair Display",Georgia,serif`;
+      g.fillStyle = 'rgba(245,236,220,.9)'; g.font = `${Math.min(w, h) * .35}px Chonburi,serif`;
       g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, x + w / 2, y + h / 2);
     }
   });

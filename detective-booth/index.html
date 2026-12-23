@@ -3,48 +3,50 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Detective Photo Booth</title>
+<title>บูธถ่ายรูปนักสืบ</title>
+<meta name="theme-color" content="#0c1615">
+<link rel="preload" as="image" href="assets/textures/board.jpg">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <main id="kiosk" hidden>
   <header>
-    <div><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1 id="title" title="กดค้างเพื่อเปิดเมนูผู้ดูแล"></h1></div>
-    <div class="hdr-right"><span id="outbox" class="tag warn" hidden></span><span id="demo" class="tag" hidden>โหมดทดลอง: QR ใช้กับมือถือไม่ได้</span>
+    <h1 id="title" title="กดค้างเพื่อเปิดเมนูผู้ดูแล"></h1>
+    <div class="hdr-right"><span id="outbox" class="tag warn" hidden></span><span id="demo" class="tag" hidden>โหมดทดลอง</span>
       <nav id="staffNav" aria-label="เมนูผู้ดูแล"><button id="gearBtn">ตั้งค่ากล้อง</button><button id="fullBtn">เต็มจอ</button></nav></div>
   </header>
   <section id="stage">
     <div id="cork">
       <div class="board-head"><h2>แฟ้มผู้ต้องสงสัยล่าสุด</h2><span id="count"></span></div>
-      <p id="empty">ยังไม่มีแฟ้มคดี<br><span>มาเป็นผู้ต้องสงสัยคนแรกกัน</span></p>
+      <p id="empty">ยังไม่มีผู้ต้องสงสัย<br><span>ถ่ายรูปแล้วรูปของคุณจะมาอยู่ตรงนี้</span></p>
       <div id="board"></div>
+      <svg id="strings" aria-hidden="true"></svg>
     </div>
     <aside id="startPanel">
       <div class="path main-path">
-        <p class="path-label">ถ่ายที่จอนี้</p>
+        <p class="folder-line">คดีนี้ยังขาด<br>ผู้ต้องสงสัยอีกคน</p>
         <button id="tapHint" class="primary big">เริ่มถ่ายรูป</button>
-        <p class="path-note">เลือกแบบ ถ่าย แต่ง แล้วสแกนรับรูป</p>
+        <p class="path-note">เลือกแบบ ถ่าย แต่งรูป แล้วสแกนเก็บลงมือถือ</p>
       </div>
-      <div class="or"><span>หรือ</span></div>
       <div class="path" id="qrPanel">
-        <p class="path-label">ใช้มือถือเป็นรีโมต</p>
         <div id="remoteQr" class="qr"></div>
-        <ol class="howto"><li>สแกน QR นี้</li><li>เลือกแบบรูปในมือถือ</li><li>กดถ่าย แล้วมองกล้อง</li></ol>
+        <p>หรือสแกนตรงนี้<br>ใช้มือถือสั่งถ่าย</p>
       </div>
     </aside>
   </section>
+  <div id="lamp"></div><div id="blinds"></div>
 </main>
 
 <dialog id="camDlg" data-phase="idle">
-  <ol id="steps" aria-label="ขั้นตอน"><li data-s="1"><b>1</b>เลือกแบบ</li><li class="sep" aria-hidden="true"></li><li data-s="2"><b>2</b>ถ่ายรูป</li><li class="sep" aria-hidden="true"></li><li data-s="3"><b>3</b>แต่งรูป</li><li class="sep" aria-hidden="true"></li><li data-s="4"><b>4</b>รับรูป</li></ol>
+  <ol id="steps" aria-label="ขั้นตอน"><li data-s="1"><b>1</b>เลือกแบบ</li><li data-s="2"><b>2</b>ถ่ายรูป</li><li data-s="3"><b>3</b>แต่งรูป</li><li data-s="4"><b>4</b>รับรูป</li></ol>
   <p id="idleWarn" role="status" hidden></p>
   <section id="pickSec">
     <h2>เลือกแบบรูป</h2>
     <div id="chooser" class="cards"></div>
   </section>
   <section id="personSec">
-    <h2>ถ่ายคู่กับใคร?</h2>
+    <h2>อยากถ่ายคู่กับใคร</h2>
     <div id="personCards" class="cards"></div>
   </section>
   <section id="colorSec">
@@ -55,7 +57,7 @@
     <video id="video" autoplay muted playsinline></video>
     <canvas id="sceneLayer" hidden></canvas>
     <canvas id="personLayer" hidden></canvas>
-    <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>เสร็จแล้ว!</h2><p>สแกนด้วยกล้องมือถือ รับไฟล์ได้ทันที</p><div class="qr2"><figure><div id="doneQrPng" class="qr"></div><figcaption>รูปภาพ <b>PNG</b></figcaption></figure><figure><div id="doneQrGif" class="qr"></div><figcaption>ภาพเคลื่อนไหว <b>GIF</b></figcaption></figure></div><p id="doneNote"></p></div></div>
+    <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>ปิดคดีแล้ว</h2><p>สแกนด้วยกล้องมือถือเพื่อเก็บรูป</p><div class="qr2"><figure><div id="doneQrPng" class="qr"></div><figcaption>รูปนิ่ง</figcaption></figure><figure><div id="doneQrGif" class="qr"></div><figcaption>ภาพเคลื่อนไหว</figcaption></figure></div><p id="doneNote"></p></div></div>
     <div id="count3"></div>
     <div id="flash"></div>
   </div>
@@ -71,7 +73,7 @@
         <div id="fixBox"><h3>ถ่ายซ่อมทีละท่า <small>ท่าอื่นและของตกแต่งยังอยู่</small></h3><div id="fixShots" class="fix"></div></div>
       </div>
       <div id="stickBox">
-      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่มลงรูป แล้วลากบนรูปเพื่อจัดตำแหน่ง · ใช้สองนิ้วหรือจุดมุมเพื่อย่อ/หมุน</p>
+      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่มลงรูป แล้วลากบนรูปเพื่อจัดตำแหน่ง ใช้สองนิ้วหรือจุดมุมเพื่อย่อ/หมุน</p>
       <div id="palette"></div>
       <div id="edTools" class="edtools"></div>
       </div>
@@ -129,7 +131,7 @@
 
 <main id="phone" hidden>
   <div class="folder">
-    <header class="phead"><p class="eyebrow">DETECTIVE PHOTO BOOTH</p><h1>บูธถ่ายรูปนักสืบ</h1></header>
+    <header class="phead"><h1>บูธถ่ายรูปนักสืบ</h1></header>
     <p id="pStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
     <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div>
       <div id="pColorBox" hidden><h2>2. เลือกสีกรอบ</h2><div id="pColors" class="cards strip"></div></div>
@@ -138,7 +140,7 @@
     <section id="pShoot"><h2><span id="pShootNo">2</span>. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
     <section id="pDecor" hidden>
       <div id="pEditor"></div>
-      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่ม · ลากบนรูปเพื่อย้าย · ใช้สองนิ้วย่อ/หมุน</p>
+      <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่ม ลากบนรูปเพื่อย้าย ใช้สองนิ้วย่อ/หมุน</p>
       <div id="pThemes" class="themes" hidden></div>
       <div id="pTools" class="edtools"></div>
       <div id="pPalette"></div>
@@ -153,7 +155,7 @@
 
 
 <main id="admin" hidden>
-  <header><div><h1>หลังบ้าน · ดีไซน์บูธ</h1><p>แก้แบบ อัปกรอบ PNG และสติกเกอร์ <span id="aDemo" class="tag" hidden>โหมดทดลอง: บันทึกเฉพาะเบราว์เซอร์นี้</span></p></div>
+  <header><div><h1>หลังบ้านบูธนักสืบ</h1><p>แก้แบบ อัปกรอบ PNG และสติกเกอร์ <span id="aDemo" class="tag" hidden>โหมดทดลอง: บันทึกเฉพาะเบราว์เซอร์นี้</span></p></div>
     <nav><a class="btn" href="./">ไปหน้าบูธ</a></nav></header>
   <section class="panel">
     <div class="row"><h2>แบบรูป (แตะเพื่อแก้)</h2><button id="aNew" class="primary">+ เพิ่มแบบใหม่</button></div>
@@ -161,7 +163,7 @@
   </section>
   <section class="panel">
     <div class="row"><h2>สติกเกอร์ของฉัน</h2><label class="btn primary">+ อัป PNG<input id="aStickerFile" type="file" accept="image/png,image/webp" multiple hidden></label></div>
-    <p class="hint">แนะนำ PNG พื้นหลังโปร่งใส ไม่เกิน 5 MB · ของตกแต่งตั้งต้น (ตรายาง เทปกาว ป้าย รอยมือ รอยเท้า) ทำจากภาพถ่ายจริง CC0 ใช้ได้ทุกแบบอยู่แล้ว</p>
+    <p class="hint">แนะนำ PNG พื้นหลังโปร่งใส ไม่เกิน 5 MB ของตกแต่งตั้งต้น (ตรายาง เทปกาว ป้าย รอยมือ รอยเท้า) ทำจากภาพถ่ายจริง CC0 ใช้ได้ทุกแบบอยู่แล้ว</p>
     <p id="aNoStickers" class="hint">ยังไม่มีสติกเกอร์ที่อัปเอง</p>
     <div id="aStickers" class="libgrid"></div>
   </section>
@@ -233,10 +235,10 @@
         <label>สีพื้น<input name="bg" type="color"></label>
         <label>พื้นผิวสำเร็จรูป (ภาพถ่ายจริง CC0)<select id="tTexture" name="texture"></select></label>
         <label class="chk"><input name="border" type="checkbox"> ขอบกระดาษอัดรูปพร้อมเงา</label>
-        <div class="up"><span>รูปพื้นหลัง (อยู่ใต้รูปถ่าย) · <i id="tBgImgState"></i></span>
+        <div class="up"><span>รูปพื้นหลัง (อยู่ใต้รูปถ่าย) <i id="tBgImgState"></i></span>
           <label class="btn">อัป<input id="tBgImg" type="file" accept="image/png,image/jpeg,image/webp" hidden></label><button type="button" id="tBgImgRemove">เอาออก</button></div>
         <label class="chk"><input name="punch" type="checkbox" checked> เจาะช่องรูปให้อัตโนมัติ (กรอบ PNG ไม่ต้องทำโปร่งใสเอง)</label>
-        <div class="up"><span>กรอบ PNG (ทับบนรูปถ่าย เจาะช่องโปร่งใส) · <i id="tOverlayState"></i></span>
+        <div class="up"><span>กรอบ PNG (ทับบนรูปถ่าย เจาะช่องโปร่งใส) <i id="tOverlayState"></i></span>
           <label class="btn">อัป<input id="tOverlay" type="file" accept="image/png,image/webp" hidden></label><button type="button" id="tOverlayRemove">เอาออก</button></div>
         <button type="button" id="tGuide">โหลดแม่แบบช่อง (ไปทำกรอบใน Canva)</button>
         <label>ลำดับที่แสดง<input name="order" type="number" min="1" max="99"></label>
