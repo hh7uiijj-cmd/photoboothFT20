@@ -53,19 +53,28 @@
   </section>
   <div class="view">
     <video id="video" autoplay muted playsinline></video>
+    <canvas id="sceneLayer" hidden></canvas>
     <canvas id="personLayer" hidden></canvas>
     <div id="doneBox"><img id="doneImg" alt="รูปของคุณ"><div class="done-side"><h2>เสร็จแล้ว!</h2><p>สแกนด้วยกล้องมือถือ รับไฟล์ได้ทันที</p><div class="qr2"><figure><div id="doneQrPng" class="qr"></div><figcaption>รูปภาพ <b>PNG</b></figcaption></figure><figure><div id="doneQrGif" class="qr"></div><figcaption>ภาพเคลื่อนไหว <b>GIF</b></figcaption></figure></div><p id="doneNote"></p></div></div>
     <div id="count3"></div>
     <div id="flash"></div>
   </div>
+  <section id="bgSec" hidden><h3>ฉากหลัง <small id="bgNote"></small></h3><div id="bgLive" class="scenes"></div></section>
   <section id="decor">
     <div id="editor"></div>
     <aside>
-      <div id="themes" class="themes" hidden></div>
-      <h3>ของตกแต่ง</h3>
+      <div class="paltabs" id="decTabs" role="tablist"><button type="button" role="tab" data-tab="look" aria-selected="true">ฉากและสี</button><button type="button" role="tab" data-tab="stick" aria-selected="false">สติกเกอร์</button></div>
+      <div id="lookBox" class="look">
+        <div id="themes" class="themes" hidden></div>
+        <div id="bgBox"><h3>ฉากหลัง <small>ขยับได้ในไฟล์ GIF</small></h3><div id="bgPick" class="scenes"></div></div>
+        <div><h3>โทนภาพ</h3><div id="filters" class="filters"></div></div>
+        <div id="fixBox"><h3>ถ่ายซ่อมทีละท่า <small>ท่าอื่นและของตกแต่งยังอยู่</small></h3><div id="fixShots" class="fix"></div></div>
+      </div>
+      <div id="stickBox">
       <p class="hint">แตะชิ้นด้านล่างเพื่อเพิ่มลงรูป แล้วลากบนรูปเพื่อจัดตำแหน่ง · ใช้สองนิ้วหรือจุดมุมเพื่อย่อ/หมุน</p>
       <div id="palette"></div>
       <div id="edTools" class="edtools"></div>
+      </div>
       <div class="commit">
         <p class="consent">เมื่อกดปุ่มนี้ รูปจะขึ้นบอร์ดสาธารณะ ผู้อื่นเห็นและโหลดได้ และจะถูกลบเมื่อหลุดจาก 15 รูปล่าสุด</p>
         <button id="confirmBtn" class="primary big">ปักขึ้นบอร์ด</button>
@@ -100,6 +109,7 @@
 
 <dialog id="setDlg">
   <h2>เลือกกล้อง</h2><select id="camSelect"></select>
+  <label class="chk"><input id="soundChk" type="checkbox"> เสียงนับถอยหลังและชัตเตอร์</label>
   <form method="dialog"><button class="primary">ปิด</button></form>
 </dialog>
 
@@ -123,7 +133,8 @@
     <p id="pStatus" aria-live="polite">กำลังเชื่อมต่อ...</p>
     <section id="pChoose"><h2>1. เลือกแบบรูป <small id="pChosen"></small></h2><div id="pCards" class="cards strip"></div>
       <div id="pColorBox" hidden><h2>2. เลือกสีกรอบ</h2><div id="pColors" class="cards strip"></div></div>
-      <div id="pPersonBox" hidden><h2><span id="pPersonNo">3</span>. ถ่ายคู่กับใคร</h2><div id="pPeople" class="cards strip"></div></div></section>
+      <div id="pPersonBox" hidden><h2><span id="pPersonNo">3</span>. ถ่ายคู่กับใคร</h2><div id="pPeople" class="cards strip"></div></div>
+      <div id="pSceneBox" hidden><h2><span id="pSceneNo">4</span>. ฉากหลัง</h2><div id="pScenes" class="scenes"></div></div></section>
     <section id="pShoot"><h2><span id="pShootNo">2</span>. ยืนหน้ากล้องที่บูธ แล้วกด</h2><button id="shutter" disabled>ถ่าย</button></section>
     <section id="pDecor" hidden>
       <div id="pEditor"></div>
@@ -182,6 +193,10 @@
     <div class="row"><h2>รูปบนบอร์ด</h2><button id="aPhotosClear">ลบทั้งหมด</button></div>
     <p id="aNoPhotos" class="hint">ยังไม่มีรูปบนบอร์ด</p>
     <div id="aPhotos" class="libgrid"></div>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>ฉากหลังเคลื่อนไหว</h2><button id="aScenes"></button></div>
+    <p class="hint">ตัดฉากหลังจริงออกแล้วใส่ฉากที่ขยับได้ ประมวลผลในเครื่องบูธ ไม่มีค่าใช้จ่าย ถ้าเครื่องช้าหรือไม่อยากใช้ ปิดได้ที่นี่ (มีผลทันทีทั้งบูธและมือถือ)</p>
   </section>
   <section class="panel">
     <div class="row"><h2>พื้นบอร์ดหน้าบูธ</h2><span><label class="btn">เปลี่ยนรูป<input id="aBoardFile" type="file" accept="image/png,image/jpeg,image/webp" hidden></label> <button id="aBoardRemove">ใช้ไม้ก๊อกตั้งต้น</button></span></div>

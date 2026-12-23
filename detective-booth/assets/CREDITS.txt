@@ -7,3 +7,6 @@
 ฟอนต์ (assets/fonts) สัญญาอนุญาต SIL Open Font License 1.1
 - IBM Plex Sans Thai, Playfair Display, Courier Prime
 - ตรายางและป้ายในภาพทำด้วย Stardos Stencil, Special Elite และ Kanit (OFL) ตอนสร้างไฟล์
+
+vendor/selfie: MediaPipe Selfie Segmentation (Google) 0.1.1675465747 — Apache License 2.0
+ฉากแอนิเมชันใน scenes.js วาดขึ้นเองด้วยโค้ดทั้งหมด

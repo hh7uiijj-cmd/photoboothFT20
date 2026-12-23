@@ -54,7 +54,7 @@ nav button{font-size:.85rem;min-height:38px;padding:.4em .9em;color:var(--muted)
 #cork{flex:1;position:relative;min-width:0;border-radius:18px;background:var(--surface);border:1px solid var(--line);display:flex;flex-direction:column;padding:1.6vmin 2.2vmin 2.2vmin}
 #cork.custom{background-size:cover;background-position:center}
 #board{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:repeat(5,1fr);grid-template-rows:repeat(3,1fr);gap:2.6vmin 2.2vmin;padding-top:1.4vmin}
-.pinned{position:relative;min-height:0;min-width:0;padding:0;background:none!important;border:0;min-height:0;transform:rotate(calc(var(--r) * .3));animation:fade .6s var(--ease) both}
+.pinned{position:relative;min-height:0;min-width:0;padding:0;background:none!important;border:0;min-height:0;transform:rotate(calc(var(--r) * .3))}
 .pinned img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.18)) drop-shadow(0 10px 16px rgba(0,0,0,.14));transition:transform .3s var(--ease)}
 .pinned::after{content:"";position:absolute;top:-1vmin;left:50%;width:36%;height:2.6vmin;margin-left:-18%;z-index:1;background:url(assets/stickers/tape-08.png) center/100% 100% no-repeat;opacity:.9;transform:rotate(-3deg)}
 .pinned:nth-child(even)::after{transform:rotate(2.5deg);background-image:url(assets/stickers/tape-09.png)}
@@ -89,7 +89,7 @@ dialog h2{margin-bottom:1rem}
 #camDlg[data-phase=shooting] #thumbs{display:flex}
 #camDlg[data-phase=choose] #cancelBtn,#camDlg[data-phase=ready] :is(#backBtn,#startBtn,#cancelBtn),#camDlg[data-phase=decorate] :is(#confirmBtn,#retakeBtn,#backBtn,#cancelBtn),#camDlg[data-phase=shooting] #cancelBtn,#camDlg[data-phase=opening] #cancelBtn,#camDlg[data-phase=error] :is(#backBtn,#cancelBtn),#camDlg[data-phase=done] #finishBtn{display:inline-block}
 #camDlg:is([data-phase=processing],[data-phase=uploading]) #msg::before{content:"";display:inline-block;width:.95em;height:.95em;margin-right:.55em;vertical-align:-.12em;border:2px solid var(--line-2);border-top-color:var(--accent);border-radius:50%;animation:spin .9s linear infinite}
-.view{position:relative;aspect-ratio:4/3;width:min(100%,calc((96dvh - 250px)*4/3));margin:auto;background:#111;overflow:hidden;border-radius:16px}
+.view{--va:1.3333;--vh:calc(96dvh - 250px);position:relative;aspect-ratio:var(--va);width:min(100%,calc(var(--vh)*var(--va)));margin:auto;background:#111;overflow:hidden;border-radius:16px}
 .view>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .mirror{transform:scaleX(-1)}
 #camDlg[data-phase=done] #doneBox{display:grid}
@@ -361,7 +361,7 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .catchip{padding:.3rem .35rem}.catchip span{padding-left:.2rem}.catchip button:disabled{opacity:.3}
 
 /* ถ่ายคู่กับคน (photoboothism) */
-#personLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;opacity:.92}
+#personLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
 #personLayer[hidden]{display:none}
 #personSec{display:none}
 #camDlg[data-phase=person] #personSec{display:block}
@@ -379,3 +379,62 @@ header h1{font-family:var(--sans);font-weight:700;letter-spacing:0;font-size:cla
 .pose{background:#fff;border:1px solid var(--line);border-radius:12px;padding:.5rem;display:grid;gap:.4rem}
 .pose-prev{width:100%;height:auto;border-radius:8px}
 .pose-ctl{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}.pose-ctl>*{font-size:.85rem;min-height:34px}.pose-ctl input[type=range]{flex:1 1 90px}
+
+/* ฉากหลังเคลื่อนไหว / โทนภาพ / ถ่ายซ่อม */
+#sceneLayer{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}#sceneLayer[hidden]{display:none}
+#bgSec{display:none}#camDlg[data-phase=ready] #bgSec:not([hidden]){display:block}
+#bgSec{margin-top:.7rem}#bgSec h3,.look h3{margin:0 0 .35rem;font-size:1rem}#bgSec small,.look small{font-weight:400;color:var(--muted);font-size:.82rem}
+#camDlg.scenes-on[data-phase=ready] .view{--vh:calc(96dvh - 385px)}
+.scenes,.filters,.fix{display:flex;gap:.5rem;overflow-x:auto;padding:4px;scrollbar-width:thin;overscroll-behavior-x:contain}
+#bgLive{justify-content:safe center}
+.scene,.filters button,.fix button{flex:none;display:grid;gap:.2rem;justify-items:center;padding:4px;min-height:0;border:2px solid transparent;border-radius:12px;background:var(--surface);font-size:.8rem;font-weight:500;line-height:1.25}
+.scene canvas{width:108px;height:72px;border-radius:8px;display:block}.scene span{max-width:108px}
+.filters canvas{width:58px;height:58px;border-radius:8px;display:block}.fix img{width:84px;height:56px;object-fit:cover;border-radius:8px;display:block}
+:is(.scene,.filters button)[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.look{display:grid;gap:.6rem;margin-bottom:.7rem;min-width:0}.look>div{min-width:0}.look>div[hidden]{display:none}#decor aside{min-width:0}
+.look .scene canvas{width:90px;height:60px}.look .scene span{max-width:90px}
+#pSceneBox{margin-top:1rem}#pSceneBox h2{margin-bottom:.5rem}#pSceneBox .scenes{margin:0 -.2rem}
+#setDlg .chk{display:flex;gap:.5rem;align-items:center;margin:1rem 0}
+#decor[data-tab=stick] #lookBox,#decor[data-tab=look] #stickBox{display:none}
+#stickBox{display:flex;flex-direction:column;gap:.5rem;min-height:0;flex:1 1 auto}
+#decTabs{margin-bottom:.6rem;flex:none}#lookBox{flex:1 0 auto;align-content:start}#lookBox .themes{margin:0}
+/* รูปร่วงลงบอร์ด */
+.pinned.waiting{opacity:0}.pinned.dropping{z-index:5;pointer-events:none}
+.pinned::after{transition:opacity .15s,scale .22s var(--ease)}.pinned.dropping::after{opacity:0;scale:1.7}
+
+/* ===== จังหวะแบบหนัง (เฉพาะแอนิเมชัน ไม่แตะสี ฟอนต์ หรือการจัดวาง) ===== */
+:root{--cine:cubic-bezier(.16,1,.3,1)}
+/* หน้าต่างเปิด: ซูมเข้าช้าลงตอนท้าย ฉากหลังค่อย ๆ มืด */
+dialog[open]{animation:cineIn .55s var(--cine)}
+dialog[open]::backdrop{animation:dim .5s ease-out}
+#itemDlg[open] .big{animation:pickUp .6s var(--cine)}
+/* กล้อง: เปิดม่านจากแถบกลางจอ */
+.view{animation:matte .8s var(--cine)}
+/* เลขนับถอยหลัง: พุ่งเข้าแล้วนิ่ง */
+#count3:not(:empty){animation:punch 1s var(--cine) infinite}
+#flash.go{animation:flash .7s cubic-bezier(.1,.7,.3,1)}
+#thumbs img{animation:lay .45s var(--cine) both}
+/* สติกเกอร์ชิ้นที่เพิ่งวาง ประทับลงรูป */
+.stk.sel:last-child img{animation:stamp .28s var(--cine)}
+/* รับรูป: รูปค่อย ๆ ขึ้นเหมือนล้างฟิล์ม แล้ว QR ตามมา */
+#camDlg[data-phase=done] #doneImg,#pResult>.big{animation:develop 2.2s ease-out both}
+#camDlg[data-phase=done] .qr2 figure{animation:pickUp .6s 1s var(--cine) both}
+#camDlg[data-phase=done] .qr2 figure+figure{animation-delay:1.15s}
+/* ปุ่มเริ่ม: แสงกวาดผ่านนาน ๆ ครั้ง แทนการเด้งขึ้นลง */
+#tapHint{position:relative;overflow:hidden}
+#tapHint:not(:disabled){animation:none}
+#tapHint::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 38%,rgba(255,255,255,.3) 50%,transparent 62%);transform:translateX(-100%);animation:sheen 5s 1.5s ease-in-out infinite}
+#shutter:not(:disabled){animation:ring 2.4s ease-out infinite}
+.tcard.on::after{animation:stamp .3s var(--cine)}
+.tcard img{transition:transform .45s var(--cine)}
+
+@keyframes cineIn{from{opacity:0;transform:scale(.955)}to{opacity:1;transform:none}}
+@keyframes dim{from{opacity:0}to{opacity:1}}
+@keyframes matte{from{clip-path:inset(49% 0 round 16px)}to{clip-path:inset(0 round 16px)}}
+@keyframes punch{0%{opacity:.25;transform:scale(1.55)}18%{opacity:1;transform:scale(1)}100%{opacity:1;transform:scale(.95)}}
+@keyframes lay{from{opacity:0;transform:translateY(-22px) scale(1.25)}to{opacity:1;transform:none}}
+@keyframes stamp{from{opacity:0;transform:scale(1.5)}to{opacity:1;transform:none}}
+@keyframes pickUp{from{opacity:0;transform:translateY(20px) scale(.95)}to{opacity:1;transform:none}}
+@keyframes develop{0%{filter:brightness(.2) sepia(1) contrast(.6) blur(3px)}50%{filter:brightness(.75) sepia(.6) contrast(.8) blur(.8px)}100%{filter:drop-shadow(0 10px 20px rgba(0,0,0,.2))}}
+@keyframes sheen{0%{transform:translateX(-100%)}22%,100%{transform:translateX(100%)}}
+@keyframes ring{0%{box-shadow:0 0 0 2px var(--accent),0 0 0 2px rgba(139,30,22,.45),0 12px 30px rgba(139,30,22,.35)}70%,100%{box-shadow:0 0 0 2px var(--accent),0 0 0 26px rgba(139,30,22,0),0 12px 30px rgba(139,30,22,.35)}}

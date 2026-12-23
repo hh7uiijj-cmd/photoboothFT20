@@ -2,6 +2,7 @@ import { GIFEncoder, quantize, applyPalette } from './vendor/gifenc.esm.js';
 import { PRESETS } from './layouts.js';
 import { resolveSrc } from './assets.js';
 import { loadThemes, themeOf, sizeKey } from './themes.js';
+import { drawScene } from './scenes.js';
 
 const cache = new Map();
 export function loadImage(src) {
@@ -21,16 +22,34 @@ const newCanvas = (w, h) => Object.assign(document.createElement('canvas'), { wi
  * pose = { src, side: 'left'|'right'|'center', h: สัดส่วนความสูงของช่อง }
  */
 export async function drawPerson(canvas, pose, aspect, { clear = false } = {}) {
+  const img = pose?.src ? await loadImage(pose.src).catch(() => null) : null;
   const g = canvas.getContext('2d'), W = canvas.width, H = canvas.height;
-  if (clear) g.clearRect(0, 0, W, H);
-  if (!pose?.src) return;
-  const img = await loadImage(pose.src).catch(() => null); if (!img) return;
+  if (clear) g.clearRect(0, 0, W, H);   // ล้างหลังโหลดเสร็จ ไม่งั้นสองท่าที่โหลดพร้อมกันจะซ้อนกัน
+  if (!img) return;
   let cw = W, ch = H; if (W / H > aspect) cw = H * aspect; else ch = W / aspect;
   const cx = (W - cw) / 2, cy = (H - ch) / 2, m = cw * .03;
   let ph = ch * (pose.h || .85), pw = ph * img.naturalWidth / img.naturalHeight;
   if (pw > cw * .95) { pw = cw * .95; ph = pw * img.naturalHeight / img.naturalWidth; }
   const x = pose.side === 'left' ? cx + m : pose.side === 'center' ? cx + (cw - pw) / 2 : cx + cw - pw - m;
   g.drawImage(img, x, cy + ch - ph, pw, ph);
+}
+/** ฟิลเตอร์ภาพถ่าย (ใช้กับรูปในช่อง ไม่กระทบกรอบและสติกเกอร์) */
+export const FILTERS = [{ id: '', name: 'ปกติ', css: 'none' }, { id: 'bright', name: 'หน้าใส', css: 'brightness(1.1) saturate(1.08) contrast(.97)' }, { id: 'vivid', name: 'สดจัด', css: 'saturate(1.38) contrast(1.08)' },
+  { id: 'noir', name: 'นัวร์', css: 'grayscale(1) contrast(1.28) brightness(1.04)' }, { id: 'old', name: 'ฟิล์มเก่า', css: 'sepia(.55) contrast(1.06) brightness(1.03) saturate(1.1)' }, { id: 'night', name: 'เย็น', css: 'saturate(.85) hue-rotate(-8deg) contrast(1.1) brightness(1.02)' }];
+export const filterCss = id => FILTERS.find(f => f.id === id)?.css || 'none';
+/** ขนาดหลังครอปกลางภาพให้ได้สัดส่วนของช่อง */
+export function cropSize(w, h, aspect) { return w / h > aspect ? [Math.round(h * aspect), h] : [w, Math.round(w / aspect)]; }
+/**
+ * รวมภาพหนึ่งช่อง: ฉากเคลื่อนไหว (เฟส p) > คน > อาจารย์ แล้วใส่ฟิลเตอร์
+ * shot = { raw: เฟรมกล้อง, cut: คนที่ตัดฉากแล้ว (ถ้ามี), pose, aspect }
+ */
+export async function flatten(shot, { scene = null, filter = '', p = 0 } = {}) {
+  const src = scene && shot.cut ? shot.cut : shot.raw, [w, h] = cropSize(src.width, src.height, shot.aspect), c = newCanvas(w, h), g = c.getContext('2d');
+  if (scene && shot.cut) drawScene(g, scene, w, h, p);
+  g.drawImage(src, (src.width - w) / 2, (src.height - h) / 2, w, h, 0, 0, w, h);
+  if (shot.pose) await drawPerson(c, shot.pose, shot.aspect);
+  const css = filterCss(filter); if (css === 'none') return c;
+  const o = newCanvas(w, h), og = o.getContext('2d'); og.filter = css; og.drawImage(c, 0, 0); return o;
 }
 /** จับเฟรมเต็มจากวิดีโอ ย่อให้ด้านยาวไม่เกิน max */
 export function grabFrame(video, max = 1600, mirror = false) {
@@ -97,14 +116,19 @@ export async function render(t, photos, stickers = t.stickers || [], scale = 1, 
 
 export const toBlob = c => new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('สร้างไฟล์ภาพไม่สำเร็จ')), 'image/png'));
 
-/** GIF แบบภาพเคลื่อนไหวสั้น: ทุกช่องเล่นเฟรมต่อเนื่องของท่านั้นแบบเดินหน้า-ถอยหลัง */
-export async function makeGIF(t, bursts, stickers) {
+/**
+ * GIF: ทุกช่องเล่นเฟรมต่อเนื่องของท่านั้นแบบเดินหน้า-ถอยหลัง
+ * ถ้ามีฉากเคลื่อนไหว คนเล่นไป-กลับ 2 รอบ ส่วนฉากเดินหน้าครบ 1 รอบพอดี (ฝนไม่ไหลย้อนขึ้นฟ้า)
+ */
+export async function makeGIF(t, bursts, stickers, look = {}) {
   const L = layoutOf(t), scale = 540 / Math.max(L.width, L.height);
   const n = Math.min(...bursts.map(b => b.length));
-  const order = n > 2 ? [...Array(n).keys(), ...[...Array(n - 2).keys()].map(i => n - 2 - i)] : [...Array(n).keys()];
+  let order = n > 2 ? [...Array(n).keys(), ...[...Array(n - 2).keys()].map(i => n - 2 - i)] : [...Array(n).keys()];
+  if (look.scene) while (order.length < 12) order = [...order, ...order];
   const gif = GIFEncoder();
-  for (const k of order) {
-    const c = await render(t, bursts.map(b => b[k]), stickers, scale);
+  for (const [f, k] of order.entries()) {
+    const photos = []; for (const b of bursts) photos.push(await flatten(b[k], { ...look, p: f / order.length }));
+    const c = await render(t, photos, stickers, scale);
     const { data, width, height } = c.getContext('2d').getImageData(0, 0, c.width, c.height);
     const palette = quantize(data, 256);
     gif.writeFrame(applyPalette(data, palette), width, height, { palette, delay: 140, repeat: 0 });
