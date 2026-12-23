@@ -4,6 +4,9 @@ import { createEditor } from './editor.js';
 import { getBuiltinStickers, uid, isDemo } from './backend.js';
 import { templateCards, paletteButtons, editTools, ask, shown, setStickerConfig, allCats, catOf, previewUrl } from './app.js';
 import { setImg, resolveSrc } from './assets.js';
+import { loadThemes } from './themes.js';
+import { SCENES } from './scenes.js';
+import { FILTERS } from './compose.js';
 
 const $ = s => document.querySelector(s);
 const MAX_MB = 5;
@@ -32,6 +35,57 @@ export async function admin(api) {
   };
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { console.error(e); toast('ไม่สำเร็จ: ' + (e.code || e.message), true); } finally { btn.disabled = false; } };
 
+  /* ---------- สถานะบูธ + สรุปยอด ---------- */
+  let st = null, seen = 0, stamp = 0, usage = '', themeList = [];
+  loadThemes().then(d => { themeList = d.themes; drawStats(); });
+  const ago = ms => { const m = Math.round(ms / 60000); return m < 1 ? 'เมื่อสักครู่' : m < 60 ? `${m} นาทีที่แล้ว` : m < 1440 ? `${Math.floor(m / 60)} ชั่วโมง ${m % 60} นาทีที่แล้ว` : `${Math.floor(m / 1440)} วันที่แล้ว`; };
+  function drawHealth() {
+    const h = st?.health, on = st && (Date.now() - st.updatedAt < 90000 || (seen && Date.now() - seen < 90000));
+    const last = h?.lastPhotoAt || 0, rows = [];
+    rows.push([on ? 'ok' : 'bad', 'การเชื่อมต่อ', on ? 'ออนไลน์อยู่' : st?.updatedAt ? `ไม่มีสัญญาณ เห็นล่าสุด ${ago(Date.now() - st.updatedAt)}` : 'ยังไม่เคยเห็นบูธเปิด', on ? '' : 'เช็กเน็ตและหน้าเว็บที่เครื่องบูธ']);
+    if (h) {
+      const q = v => on ? v : 'idle';   // บูธหลุดอยู่ ค่าอื่นเป็นของเก่า ไม่ให้สีหลอก
+      rows.push([q(h.cam ? 'ok' : 'bad'), 'กล้อง', h.cam ? 'พร้อม' : 'ไม่พบภาพจากกล้อง', h.cam ? '' : 'เช็กสายกล้องและสิทธิ์ใช้กล้องในเบราว์เซอร์']);
+      rows.push([q(h.pending ? 'warn' : 'ok'), 'รูปค้างส่ง', h.pending ? `${h.pending} รูป` : 'ไม่มี', h.pending ? 'ส่งเองอัตโนมัติ ห้ามล้างข้อมูลเบราว์เซอร์ที่บูธ' : '']);
+      rows.push([q({ ok: 'ok', off: 'idle' }[h.cut] || 'warn'), 'ฉากหลังเคลื่อนไหว', { ok: 'พร้อม', off: 'ปิดอยู่' }[h.cut] || 'กำลังโหลด', '']);
+      rows.push([q(h.swReady ? 'ok' : 'warn'), 'เปิดได้ตอนเน็ตหลุด', h.swReady ? 'พร้อม' : 'กำลังเก็บไฟล์ลงเครื่อง', h.swReady ? '' : 'เปิดหน้าบูธทิ้งไว้ 1-2 นาทีตอนมีเน็ต']);
+      rows.push(['idle', 'ถ่ายล่าสุด', last ? ago(Date.now() - last) : 'ยังไม่มีตั้งแต่เปิดเครื่องรอบนี้', '']);
+    }
+    if (usage) rows.push(['idle', 'พื้นที่', usage, '']);
+    $('#aHealth').replaceChildren(...rows.map(([k, t, v, tip]) => {
+      const d = document.createElement('div'); d.className = k; const a = document.createElement('dt'), b = document.createElement('dd'); a.textContent = t; b.textContent = v; d.append(a, b);
+      if (tip) { const s = document.createElement('small'); s.textContent = tip; d.append(s); } return d;
+    }));
+  }
+  /** แปลงตัวนับเป็นหมวดพร้อมชื่อที่อ่านรู้เรื่อง เรียงมากไปน้อย */
+  function statGroups() {
+    const s = st?.stats || {}, find = (list, id, none) => id === 'none' ? none : list.find(x => x.id === id)?.name || 'ที่ลบไปแล้ว';
+    const g = (t, key, name, byKey) => { const rows = Object.entries(s[key] || {}); rows.sort(byKey ? (a, b) => a[0].localeCompare(b[0]) : (a, b) => b[1] - a[1]); return [t, rows.map(([k, n]) => [name(k), n])]; };
+    return [g('แบบรูป', 'tpl', k => find(templates, k, '-')), g('สีกรอบ', 'color', k => find(themeList, k, 'ไม่มีชุดสี')), g('ฉากหลัง', 'scene', k => find(SCENES, k, 'ฉากจริง')), g('โทนภาพ', 'filter', k => find(FILTERS, k, 'ปกติ')),
+      g('ถ่ายคู่กับ', 'person', k => find(settings.people || [], k, 'ถ่ายเอง')), g('สั่งถ่ายจาก', 'via', k => ({ phone: 'มือถือ', booth: 'จอบูธ' })[k] || k),
+      g('ช่วงเวลา', 'hour', k => { const [d, h] = k.split(' '), [, m, day] = d.split('-'); return `${+day}/${+m} เวลา ${h}:00`; }, true)].filter(x => x[1].length);
+  }
+  function drawStats() {
+    const total = st?.stats?.total || 0; $('#aNoStats').hidden = !!total; $('#aStatCsv').disabled = $('#aStatReset').disabled = !total;
+    if (!total) return $('#aStats').replaceChildren();
+    const head = document.createElement('p'); head.className = 'stat-total'; head.innerHTML = '<b></b> รอบ'; head.firstChild.textContent = total.toLocaleString();
+    $('#aStats').replaceChildren(head, ...statGroups().map(([t, rows]) => {
+      const d = document.createElement('div'), h = document.createElement('h3'), max = Math.max(...rows.map(r => r[1])); h.textContent = t;
+      const ul = document.createElement('ul'); ul.append(...rows.map(([n, v]) => {
+        const li = document.createElement('li'), a = document.createElement('span'), b = document.createElement('b'), i = document.createElement('i'); a.textContent = n; b.textContent = v; i.style.width = v / max * 100 + '%'; li.append(a, b, i); return li;
+      })); d.append(h, ul); return d;
+    }));
+  }
+  api.watchState(s => { if (s && s.updatedAt !== stamp) { if (stamp) seen = Date.now(); stamp = s.updatedAt; } st = s; drawHealth(); drawStats(); });
+  setInterval(drawHealth, 10000); drawHealth(); drawStats();
+  $('#aUsage').onclick = e => busy(e.target, async () => { const u = await api.usage(), mb = v => (v / 1048576).toFixed(0); usage = `ประมาณ ${mb(u.photos + u.assets)} MB จาก 1,024 MB ที่ใช้ฟรี (รูปบนบอร์ด ${mb(u.photos)} MB ไฟล์ดีไซน์ ${mb(u.assets)} MB)`; drawHealth(); });
+  $('#aStatCsv').onclick = () => {
+    const cell = v => `"${String(v).replace(/"/g, '""').replace(/^[=+\-@]/, "'$&")}"`;
+    const csv = '\ufeff' + [['หมวด', 'รายการ', 'จำนวนรอบ'], ['รวม', 'ทั้งหมด', st.stats.total], ...statGroups().flatMap(([t, r]) => r.map(([n, v]) => [t, n, v]))].map(r => r.map(cell).join(',')).join('\r\n');
+    const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); Object.assign(document.createElement('a'), { href: u, download: `photobooth-stats-${new Date().toISOString().slice(0, 10)}.csv` }).click(); setTimeout(() => URL.revokeObjectURL(u), 5000);
+  };
+  $('#aStatReset').onclick = async e => { if (await ask('เริ่มนับใหม่?', 'ยอดทั้งหมดจะเป็นศูนย์และกู้คืนไม่ได้ รูปบนบอร์ดไม่ถูกลบ', 'ใช่ เริ่มนับใหม่')) busy(e.target, async () => { await api.resetStats(); toast('เริ่มนับใหม่แล้ว'); }); };
+
   // รูปบนบอร์ด: ลบทีละรูปหรือทั้งหมด
   let boardPhotos = [];
   api.watchPhotos(items => {
@@ -54,7 +108,7 @@ export async function admin(api) {
   };
 
   api.watchTemplates(list => {
-    templates = list;
+    templates = list; drawStats();
     templateCards($('#aTemplates'), list, t => edit(t));
     $('#aTemplates').querySelectorAll('.tcard').forEach((c, i) => list[i].hidden && c.classList.add('hiddenT'));
   });

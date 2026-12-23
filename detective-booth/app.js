@@ -191,6 +191,7 @@ async function kiosk() {
   let stream, phase = 'idle', token = '', tpl, shots = [], bursts = [], result, run = 0, idleTimer, editor, remoteUid = '', draftPath = '';
   let templates = [], library = [], deviceId = localStorage.getItem('cam') || '';
   const builtin = await getBuiltinStickers();
+  let health = {}, lastPhotoAt = 0;
   let hidden = [], people = [], person = null, scene = null, filter = '', scenesOff = false, canCut = false;
   const active = () => templates.filter(t => !t.hidden);
   const layer = $('#personLayer');   // ไม่กลับด้าน: คนบนจอ = คนในรูป
@@ -267,7 +268,8 @@ async function kiosk() {
     try { stream = await navigator.mediaDevices.getUserMedia({ video: deviceId ? { ...want, deviceId: { exact: deviceId } } : want }); }
     catch (e) { if (!deviceId) throw e; stream = await navigator.mediaDevices.getUserMedia({ video: want }); }
     video.srcObject = stream; await video.play();
-    stream.getVideoTracks()[0].onended = () => { stream = null; };
+    stream.getVideoTracks()[0].onended = () => { stream = null; report(); };
+    report();
     const cams = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
     const current = stream.getVideoTracks()[0].getSettings().deviceId;
     $('#camSelect').replaceChildren(...cams.map((d, i) => new Option(d.label || `กล้อง ${i + 1}`, d.deviceId, false, d.deviceId === current)));
@@ -277,6 +279,12 @@ async function kiosk() {
     await api.setToken(token);
     const u = `${base}?remote=${token}`;
     drawQR($('#remoteQr'), u); $('#remoteQr').dataset.url = u;
+  }
+  /** สถานะเครื่องสำหรับหน้าหลังบ้าน ส่งทันทีเมื่อเปลี่ยน และแนบไปกับสัญญาณทุก 30 วินาที */
+  function report(patch = {}) {
+    const old = JSON.stringify(health);
+    health = { ...health, cam: !!stream?.active, cut: scenesOff ? 'off' : canCut ? 'ok' : 'wait', lastPhotoAt, ...patch };
+    if (started && JSON.stringify(health) !== old) api.setState({ health }).catch(console.error);
   }
   const publishState = extra => api.setState({ status: phase === 'idle' ? 'idle' : 'busy', ...extra }).catch(console.error);
 
@@ -356,7 +364,7 @@ async function kiosk() {
   const sceneLayer = $('#sceneLayer');
   function warmCutout() { if (!canCut) loadCutout().then(() => { canCut = true; syncSceneUi(); if (phase === 'ready') liveLoop(); }).catch(e => { console.warn('ตัดฉากไม่พร้อม', e); setTimeout(() => scenesOff || warmCutout(), 31000); }); }
   function syncSceneUi() {
-    const on = canCut && !scenesOff;
+    const on = canCut && !scenesOff; report();
     $('#bgSec').hidden = !on; $('#bgBox').hidden = !on; dlg.classList.toggle('scenes-on', on);
     for (const b of [$('#bgLive'), $('#bgPick')]) { if (on && !b.childElementCount) sceneStrip(b, scene?.id || '', id => setScene(id)); markScene(b, scene?.id || ''); }
     if (!on) sceneLayer.hidden = true;
@@ -506,11 +514,14 @@ async function kiosk() {
       if (mine !== run) return;
       const L = layoutOf(tpl), small = await render(tpl, photos, stickers, 480 / Math.max(L.width, L.height));
       const thumb = await new Promise(r => small.toBlob(r, 'image/jpeg', .82));
-      result = { id: uid(), png, gif, thumb };
+      const now = new Date(), two = v => String(v).padStart(2, '0');
+      const meta = { tpl: tpl.id, color: tpl.themed ? themeOf(stickers, await loadThemes())?.id : '', scene: scene?.id, filter, person: person?.id, via: remoteUid ? 'phone' : 'booth',
+        hour: `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}` };
+      result = { id: uid(), png, gif, thumb, meta }; lastPhotoAt = Date.now();
     } catch (e) { console.error(e); return ui('decorate', 'ประมวลผลภาพไม่สำเร็จ ลองกดยืนยันอีกครั้ง'); }
     // เก็บลงเครื่องก่อน (เร็ว) แล้วโชว์หน้าเสร็จทันที ส่งขึ้นบอร์ดเบื้องหลัง ถ้าส่งไม่สำเร็จจะลองใหม่เองทุก 20 วินาที
     let queued = true;
-    try { await outbox.enqueue(result); } catch (e) { console.error(e); queued = false; await api.publish(result.id, result.png, result.gif, result.thumb).catch(console.error); }
+    try { await outbox.enqueue(result); } catch (e) { console.error(e); queued = false; await publishOne(result.id, result.png, result.gif, result.thumb, result.meta).catch(console.error); }
     api.deleteDraft(draftPath); draftPath = '';
     drawQR($('#doneQrPng'), viewUrl(result.id, 'png')); drawQR($('#doneQrGif'), viewUrl(result.id, 'gif'));
     URL.revokeObjectURL($('#doneImg').src); $('#doneImg').src = URL.createObjectURL(scene ? result.gif : result.png);
@@ -521,11 +532,18 @@ async function kiosk() {
   }
   async function refreshOutbox() {
     const n = (await outbox.pending()).length;
-    $('#outbox').hidden = !n; $('#outbox').textContent = `รอส่ง ${n} รูป`;
+    $('#outbox').hidden = !n; $('#outbox').textContent = `รอส่ง ${n} รูป`; report({ pending: n });
   }
+  async function publishOne(id, png, gif, thumb, meta) {
+    await withTimeout(api.publish(id, png, gif, thumb), 45000);
+    if (meta) api.addStats(meta).catch(console.error);   // นับเมื่อส่งสำเร็จเท่านั้น รูปเดียวไม่ถูกนับซ้ำ
+  }
+  let checking = false;
   async function flushOutbox() {
-    if (!navigator.onLine) return;
-    const n = await outbox.flush((id, png, gif, thumb) => withTimeout(api.publish(id, png, gif, thumb), 45000));
+    if (checking || !navigator.onLine || !(await outbox.pending()).length) return refreshOutbox();
+    checking = true; let ok; try { ok = await api.reachable(); } finally { checking = false; }
+    if (!ok) return;   // ต่อ Wi-Fi แต่ไม่มีเน็ต: อย่าเพิ่งส่ง ไม่งั้นไฟล์ค้างในคิวของ SDK ซ้ำ ๆ
+    const n = await outbox.flush(publishOne);
     if (n) api.prune().catch(console.error);
     refreshOutbox();
   }
@@ -571,8 +589,9 @@ async function kiosk() {
 
   let started = false;
   async function startBooth() {
-    if (started) return; started = true;
-    await newToken();
+    if (started) return;
+    await newToken();   // ตอนเน็ตหลุดจะรออยู่ตรงนี้จนเน็ตกลับ ระหว่างนั้นถ่ายที่จอได้ปกติ
+    started = true;
     await api.setState({ status: 'idle', step: 'ready', requestUid: '', lastSessionId: '' });
     api.onCommand(async cmd => {
       if (cmd.token !== token) return;
@@ -590,17 +609,27 @@ async function kiosk() {
       if (action === 'confirm') confirmShot();
       else if (action === 'retake') shoot();
     });
-    setInterval(() => { publishState({}); api.touch(token).catch(console.error); }, 30000);
+    report({ since: Date.now(), swReady: health.swReady || false });
+    setInterval(() => { report(); publishState({ health }); api.touch(token).catch(console.error); }, 30000);
     api.prune().catch(console.error);
-    refreshOutbox(); flushOutbox();
+    flushOutbox();
     setInterval(flushOutbox, 20000);
     addEventListener('online', flushOutbox);
+  }
+  /** ส่วนที่ไม่ต้องใช้เน็ต: ทำได้ทันทีที่เปิดหน้า */
+  function startLocal() {
+    refreshOutbox().catch(console.error);
     startCamera().catch(() => {});
+    navigator.storage?.persist?.().catch(() => {});   // ขอไม่ให้เบราว์เซอร์ลบคิวรอส่งเอง
+    navigator.serviceWorker?.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => {
+      navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'warm') report({ swReady: e.data.ok }); });
+      r.active.postMessage({ type: 'warm' });
+    }).catch(e => console.warn('เปิดแบบออฟไลน์ไม่ได้', e));
     const awake = () => { if (document.visibilityState === 'visible') navigator.wakeLock?.request('screen').catch(() => {}); };
     awake(); document.addEventListener('visibilitychange', awake);   // สลับหน้าจอแล้วกลับมา ต้องขอใหม่ ไม่งั้นจอดับ
   }
   // เครื่องบูธไม่ต้องล็อกอิน: เข้าแบบไม่ระบุตัวตนแล้วจับคู่เอง (หน้าหลังบ้าน ?admin ยังต้องล็อกอิน)
-  const pair = $('#pairDlg');
+  const pair = $('#pairDlg'); startLocal();
   for (;;) {
     try { await api.kioskSignIn(); await startBooth(); pair.close(); break; }
     catch (err) {
