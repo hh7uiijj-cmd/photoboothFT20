@@ -1,5 +1,6 @@
 import { CONFIG } from './config.js';
 import { DEFAULT_TEMPLATES } from './layouts.js';
+import * as local from './localdb.js';
 export const isDemo = !CONFIG.firebase.apiKey;
 const V = '13.4.0';
 export const uid = () => Date.now().toString(36) + Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(16).padStart(2, '0')).join('');
@@ -15,6 +16,9 @@ export function mergeTemplates(stored) {
   stored.forEach(t => map.set(t.id, { ...map.get(t.id), ...t }));
   return [...map.values()].sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
 }
+
+/** นับสถิติหนึ่งรอบถ่าย: { tpl, color, scene, filter, person, via, hour } → ช่องที่ต้องบวก 1 */
+const statPatch = (m, one) => Object.fromEntries([['total', one], ...Object.entries(m).map(([k, v]) => [k, { [v || 'none']: one }])]);
 
 export async function createBackend() { return isDemo ? demoBackend() : firebaseBackend(); }
 
@@ -42,14 +46,15 @@ async function firebaseBackend() {
       fs.setDoc(fs.doc(parent, 'chunks', `${prefix}${i}`), { d: bytes(u8.subarray(i * CHUNK, (i + 1) * CHUNK)) })));
     return n;
   }
-  async function getChunks(parent, prefix, n, type) {
+  async function getBlob(parent, prefix, n, type) {
     const parts = await Promise.all(Array.from({ length: n }, async (_, i) => {
       const s = await fs.getDoc(fs.doc(parent, 'chunks', `${prefix}${i}`));
       if (!s.exists()) throw new Error('ไฟล์ไม่ครบ');
       return s.data().d.toUint8Array();
     }));
-    return URL.createObjectURL(new Blob(parts, { type }));
+    return new Blob(parts, { type });
   }
+  const getChunks = async (...a) => URL.createObjectURL(await getBlob(...a));
   async function dropChunks(parent) {
     const snap = await fs.getDocs(fs.collection(parent, 'chunks'));
     await Promise.all(snap.docs.map(d => fs.deleteDoc(d.ref)));
@@ -85,14 +90,25 @@ async function firebaseBackend() {
       if (extra || stale || d.status === 'deleting') await removeItem(s.id, d);
     }
   }
-  const live = (ref, map, cb) => fs.onSnapshot(ref, s => cb(map(s)), console.error);
+  /** ติดตามข้อมูลสด + จำล่าสุดไว้ในเครื่อง: เปิดตอนเน็ตหลุดจะได้ของล่าสุดที่เคยเห็น */
+  function live(ref, map, cb, key) {
+    let fresh = false; const saved = local.get(key);
+    saved.then(v => { if (!fresh && v !== undefined) cb(v); });
+    return fs.onSnapshot(ref, async s => {
+      const blank = s.metadata.fromCache && (s.docs ? s.empty : !s.exists());   // เน็ตหลุด SDK จะตอบว่า "ว่าง" ห้ามเอาไปทับของที่มี
+      if (blank && await saved !== undefined) return;
+      fresh = true; const v = map(s); if (!s.metadata.fromCache) local.set(key, v); cb(v);
+    }, console.error);
+  }
 
   // ไฟล์ที่อัปจากหลังบ้าน (กรอบ พื้นหลัง สติกเกอร์) อ้างอิงด้วย "asset:<id>"
   const { setAssetFetcher, compressImage } = await import('./assets.js');
   setAssetFetcher(async id => {
+    const had = await local.get('asset:' + id); if (had) return URL.createObjectURL(had);   // ไฟล์ไม่เคยถูกแก้ (อัปใหม่ = id ใหม่) ใช้ของในเครื่องได้เลย
     const ref = fs.doc(assets, id), s = await fs.getDoc(ref);
     if (!s.exists()) throw new Error('ไม่พบไฟล์');
-    return getChunks(ref, 'p', s.data().n, s.data().type);
+    const blob = await getBlob(ref, 'p', s.data().n, s.data().type); local.set('asset:' + id, blob);
+    return URL.createObjectURL(blob);
   });
 
   return {
@@ -105,7 +121,7 @@ async function firebaseBackend() {
       const t = thumb ? new Uint8Array(await thumb.arrayBuffer()) : null;
       await fs.setDoc(ref, { createdAt: fs.serverTimestamp(), status: 'uploading', ...(t && t.length < 700 * 1024 ? { thumb: bytes(t) } : {}) });
       const [pngN, gifN] = await Promise.all([putChunks(ref, 'png', png), putChunks(ref, 'gif', gif)]);
-      await fs.updateDoc(ref, { pngN, gifN, status: 'ready' });
+      await fs.updateDoc(ref, { pngN, gifN, size: png.size + gif.size + (t?.length || 0), status: 'ready' });
     },
     // เครื่องบูธเข้าแบบไม่ระบุตัวตนอัตโนมัติ (ไม่ต้องล็อกอิน) แล้ว "จับคู่" ตัวเองเป็นเจ้าของรหัสรอบใน boothSecret
     async kioskSignIn() { if (!auth.currentUser) await au.signInAnonymously(auth); return auth.currentUser.uid; },
@@ -138,10 +154,10 @@ async function firebaseBackend() {
       return { ...it, ...(await it.load()) };
     },
     // ----- ดีไซน์ -----
-    watchTemplates: cb => live(templates, s => mergeTemplates(s.docs.map(d => ({ ...d.data(), id: d.id }))), cb),
+    watchTemplates: cb => live(templates, s => mergeTemplates(s.docs.map(d => ({ ...d.data(), id: d.id }))), cb, 'templates'),
     saveTemplate: ({ id, builtin, ...t }) => fs.setDoc(fs.doc(templates, id), { ...t, updatedAt: fs.serverTimestamp() }),
     deleteTemplate: id => fs.deleteDoc(fs.doc(templates, id)),
-    watchStickers: cb => live(fs.query(stickers, fs.orderBy('createdAt')), s => s.docs.map(d => ({ id: d.id, ...d.data() })), cb),
+    watchStickers: cb => live(fs.query(stickers, fs.orderBy('createdAt')), s => s.docs.map(d => ({ id: d.id, ...d.data() })), cb, 'stickers'),
     async addSticker(file) {
       const { url, path } = await this.uploadAsset(file, 700);
       await fs.addDoc(stickers, { src: url, path, name: file.name, createdAt: fs.serverTimestamp() });
@@ -156,8 +172,18 @@ async function firebaseBackend() {
       await fs.setDoc(ref, { n, type: blob.type, size: blob.size, createdAt: fs.serverTimestamp() });
       return { url: `asset:${id}`, path: id };
     },
-    watchSettings: cb => live(settingsRef, s => s.data() || {}, cb),
+    watchSettings: cb => live(settingsRef, s => s.data() || {}, cb, 'settings'),
     saveSettings: v => fs.setDoc(settingsRef, v, { merge: true }),
+    // ----- สถานะและสถิติ (อยู่ใน booth/state จึงไม่ต้องแก้ firestore.rules) -----
+    /** ถามเซิร์ฟเวอร์จริงว่าถึงกันไหม (ต่อ Wi-Fi อยู่ไม่ได้แปลว่ามีเน็ต) */
+    reachable: () => navigator.onLine ? Promise.race([fs.getDocFromServer(stateRef).then(() => true, () => false), new Promise(r => setTimeout(r, 8000, false))]) : Promise.resolve(false),
+    addStats: m => fs.setDoc(stateRef, { stats: statPatch(m, fs.increment(1)) }, { merge: true }),
+    resetStats: () => fs.updateDoc(stateRef, { stats: fs.deleteField() }),
+    async usage() {
+      const [p, a] = await Promise.all([fs.getDocs(photos), fs.getDocs(assets)]);
+      const sum = (s, guess) => s.docs.reduce((n, d) => n + (d.data().size || guess(d.data())), 0);
+      return { photos: sum(p, d => ((d.pngN || 0) + (d.gifN || 0)) * CHUNK * .75), assets: sum(a, d => (d.n || 1) * CHUNK * .5) };
+    },
     // ----- มือถือ -----
     async phoneSignIn() { if (!auth.currentUser) await au.signInAnonymously(auth); return auth.currentUser.uid; },
     watchState(cb) {
@@ -210,6 +236,7 @@ async function demoBackend() {
   const dataUrl = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); });
   let state = null, token = '';
   const me = uid();
+  const kv = async k => (await tx('settings', 'readonly', s => s.get(k)));
 
   return {
     isBoothSignedIn: () => true,
@@ -249,8 +276,18 @@ async function demoBackend() {
     async uploadAsset(file) { return { url: await dataUrl(file), path: '' }; },
     watchSettings: cb => watch('settings', async () => (await tx('settings', 'readonly', s => s.get('main'))) || {}, cb),
     async saveSettings(v) { const cur = (await tx('settings', 'readonly', s => s.get('main'))) || { id: 'main' }; await tx('settings', 'readwrite', s => s.put({ ...cur, ...v })); changed('settings'); },
+    reachable: async () => navigator.onLine,
+    async addStats(m) {
+      const cur = (await kv('stats')) || { id: 'stats' }, add = (o, p) => { for (const [k, v] of Object.entries(p)) if (typeof v === 'object') add(o[k] ??= {}, v); else o[k] = (o[k] || 0) + v; };
+      add(cur, statPatch(m, 1)); await tx('settings', 'readwrite', s => s.put(cur)); changed('stats');
+    },
+    async resetStats() { await tx('settings', 'readwrite', s => s.delete('stats')); changed('stats'); },
+    async usage() { return { photos: (await all('photos')).reduce((n, r) => n + r.png.size + r.gif.size, 0), assets: 0 }; },
     phoneSignIn: async () => me,
-    watchState(cb) { hub.addEventListener('state', e => cb(e.detail)); send('hello'); },
+    watchState(cb) {
+      const out = async () => cb({ ...(state || { updatedAt: 0 }), stats: await kv('stats') });
+      hub.addEventListener('state', e => { state = e.detail; out(); }); hub.addEventListener('stats', out); out(); send('hello');
+    },
     async sendCommand(t, payload) { send('command', { ...payload, token: t, uid: me, at: Date.now() + Math.random() }); },
     uploadDraft: async (t, blob) => ({ url: await dataUrl(blob), path: '' }),
     draftSrc: async (t, key) => key,

@@ -156,6 +156,15 @@
   <header><div><h1>หลังบ้าน · ดีไซน์บูธ</h1><p>แก้แบบ อัปกรอบ PNG และสติกเกอร์ <span id="aDemo" class="tag" hidden>โหมดทดลอง: บันทึกเฉพาะเบราว์เซอร์นี้</span></p></div>
     <nav><a class="btn" href="./">ไปหน้าบูธ</a></nav></header>
   <section class="panel">
+    <div class="row"><h2>สถานะบูธ</h2><button id="aUsage">ดูพื้นที่ที่ใช้</button></div>
+    <dl id="aHealth" class="health"></dl>
+  </section>
+  <section class="panel">
+    <div class="row"><h2>สรุปยอดถ่าย</h2><span><button id="aStatCsv">โหลดเป็นตาราง (CSV)</button> <button id="aStatReset">เริ่มนับใหม่</button></span></div>
+    <p id="aNoStats" class="hint">ยังไม่มียอด จะเริ่มนับเมื่อมีคนถ่ายจบรอบ</p>
+    <div id="aStats" class="stats"></div>
+  </section>
+  <section class="panel">
     <div class="row"><h2>แบบรูป (แตะเพื่อแก้)</h2><button id="aNew" class="primary">+ เพิ่มแบบใหม่</button></div>
     <div id="aTemplates" class="cards"></div>
   </section>

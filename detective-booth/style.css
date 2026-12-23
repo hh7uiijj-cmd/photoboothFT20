@@ -438,3 +438,11 @@ dialog[open]::backdrop{animation:dim .5s ease-out}
 @keyframes develop{0%{filter:brightness(.2) sepia(1) contrast(.6) blur(3px)}50%{filter:brightness(.75) sepia(.6) contrast(.8) blur(.8px)}100%{filter:drop-shadow(0 10px 20px rgba(0,0,0,.2))}}
 @keyframes sheen{0%{transform:translateX(-100%)}22%,100%{transform:translateX(100%)}}
 @keyframes ring{0%{box-shadow:0 0 0 2px var(--accent),0 0 0 2px rgba(139,30,22,.45),0 12px 30px rgba(139,30,22,.35)}70%,100%{box-shadow:0 0 0 2px var(--accent),0 0 0 26px rgba(139,30,22,0),0 12px 30px rgba(139,30,22,.35)}}
+
+/* สถานะบูธ + สรุปยอด */
+.health{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.9rem 1.4rem}
+.health div{border-left:4px solid var(--line-2);padding-left:.8rem}.health .ok{border-color:var(--ok)}.health .warn{border-color:#c98a12}.health .bad{border-color:var(--accent)}
+.health dt{font-size:.85rem;color:var(--muted)}.health dd{font-weight:600}.health small{color:var(--muted)}.health .bad dd{color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:1.4rem 2rem;align-items:start}.stat-total{grid-column:1/-1}.stat-total b{font-size:2.2rem;line-height:1.1}
+.stats h3{font-family:var(--sans);font-weight:600;margin-bottom:.4rem}.stats ul{list-style:none;display:grid;gap:.45rem}.stats li{display:grid;grid-template-columns:1fr auto;gap:0 .6rem;font-size:.92rem}.stats i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--accent);min-width:3px}
+#remoteQr:empty::after{content:"รอเน็ต ใช้มือถือสั่งถ่ายยังไม่ได้ ถ่ายที่จอนี้ได้ตามปกติ";display:block;padding:1.2rem .6rem;line-height:1.5;color:var(--muted);font-size:.9rem}

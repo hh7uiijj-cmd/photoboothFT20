@@ -19,7 +19,7 @@ export function flush(publish) {
     let n = 0, miss = 0;
     try {
       for (const it of await pending()) {
-        try { await publish(it.id, it.png, it.gif, it.thumb); } catch (e) { console.warn('ยังส่งไม่ได้', e); if (++miss >= 2 || !navigator.onLine) break; await enqueue(it); continue; }   // ใส่คิวใหม่ = ไปต่อท้าย
+        try { await publish(it.id, it.png, it.gif, it.thumb, it.meta); } catch (e) { console.warn('ยังส่งไม่ได้', e); if (++miss >= 2 || !navigator.onLine) break; await enqueue(it); continue; }   // ใส่คิวใหม่ = ไปต่อท้าย
         await done(it.id); n++; miss = 0;
       }
     } finally { flushing = null; }
